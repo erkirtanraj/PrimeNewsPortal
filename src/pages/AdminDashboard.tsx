@@ -23,6 +23,7 @@ import {
   Settings,
   Shield,
   Trash2,
+  Users,
   Video,
   Zap,
 } from 'lucide-react';
@@ -35,21 +36,26 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { UserAccessManager } from '../components/UserAccessManager';
 import { usePortal } from '../context/PortalContext';
 import { useDocumentSeo } from '../hooks/useDocumentSeo';
+import { ACCESS_LEVEL_META, canAccessAdminTab } from '../lib/access-control';
 import { generateSlug } from '../lib/editorial';
 import type {
+  AccessLevel,
   ActivityLog,
   Advertisement,
   Article,
   ArticleStatus,
   BreakingNewsItem,
   Category,
+  CmsUserAccess,
   CommentItem,
   EditorialRole,
   HomepageSectionConfig,
   LiveEvent,
   MediaAsset,
+  PermissionKey,
   RedirectRule,
   SiteSettings,
   VideoItem,
@@ -67,9 +73,18 @@ type AdminTab =
   | 'ads'
   | 'media'
   | 'seo'
+  | 'users'
   | 'settings';
 
 interface OverviewPayload {
+  currentUser?: {
+    id: string;
+    name: string;
+    email: string;
+    accessLevel: AccessLevel;
+    permissions: PermissionKey[];
+    allowedCategories: string[];
+  };
   stats: {
     totalArticles: number;
     publishedArticles: number;
@@ -94,6 +109,7 @@ interface OverviewPayload {
   settings: SiteSettings;
   activityLogs: ActivityLog[];
   roles: EditorialRole[];
+  users?: CmsUserAccess[];
 }
 
 export function AdminDashboard() {
@@ -103,6 +119,7 @@ export function AdminDashboard() {
     refreshCatalog,
     settings: publicSettings,
     syncArticleToFirestore,
+    syncStaffAccessToFirestore,
   } = usePortal();
 
   useDocumentSeo({
@@ -199,6 +216,52 @@ export function AdminDashboard() {
       const payload: OverviewPayload = await res.json();
       setData(payload);
       setSettingsDraft(payload.settings);
+      if (payload.currentUser) {
+        const nextPermsKey = JSON.stringify({
+          id: payload.currentUser.id,
+          name: payload.currentUser.name,
+          accessLevel: payload.currentUser.accessLevel,
+          permissions: payload.currentUser.permissions,
+          allowedCategories: payload.currentUser.allowedCategories,
+        });
+        const currPermsKey = JSON.stringify({
+          id: adminSession.id,
+          name: adminSession.name,
+          accessLevel: adminSession.accessLevel,
+          permissions: adminSession.permissions,
+          allowedCategories: adminSession.allowedCategories,
+        });
+        if (nextPermsKey !== currPermsKey) {
+          setAdminSession({
+            ...adminSession,
+            id: payload.currentUser.id,
+            name: payload.currentUser.name,
+            accessLevel: payload.currentUser.accessLevel,
+            permissions: payload.currentUser.permissions,
+            allowedCategories: payload.currentUser.allowedCategories,
+          });
+        }
+        const tabOrder: AdminTab[] = [
+          'dashboard',
+          'articles',
+          'categories',
+          'breaking',
+          'live',
+          'videos',
+          'homepage',
+          'comments',
+          'ads',
+          'media',
+          'seo',
+          'users',
+          'settings',
+        ];
+        setActiveTab((curr) =>
+          canAccessAdminTab(payload.currentUser!.permissions, curr)
+            ? curr
+            : tabOrder.find((t) => canAccessAdminTab(payload.currentUser!.permissions, t)) || 'dashboard'
+        );
+      }
       if (payload.liveEvents[0] && !newLiveUpdate.eventId) {
         setNewLiveUpdate((prev) => ({ ...prev, eventId: payload.liveEvents[0].id }));
       }
@@ -229,7 +292,17 @@ export function AdminDashboard() {
         setAuthError(body.error || 'Authentication failed.');
         return;
       }
-      setAdminSession({ token: body.token, email: body.user.email, role: body.user.role });
+      setAdminSession({
+        token: body.token,
+        id: body.user.id,
+        name: body.user.name,
+        email: body.user.email,
+        role: body.user.role,
+        accessLevel: body.user.accessLevel,
+        permissions: body.user.permissions || [],
+        allowedCategories: body.user.allowedCategories || [],
+      });
+      setAuthStatus((prev) => ({ configured: true, envLocked: prev?.envLocked || false }));
       setPasscodeInput('');
     } catch {
       setAuthError('Unable to contact editorial auth server.');
@@ -242,10 +315,29 @@ export function AdminDashboard() {
     await fetch('/api/v1/auth/logout', { method: 'POST', headers: authHeaders() }).catch(() => {});
     setAdminSession(null);
     setData(null);
+    setToast(null);
+    setComposerOpen(false);
+    setActiveTab('dashboard');
   };
+
+  const effectivePermissions: PermissionKey[] =
+    data?.currentUser?.permissions || adminSession?.permissions || [];
+  const currentAccessLevel: AccessLevel =
+    data?.currentUser?.accessLevel || adminSession?.accessLevel || 'custom';
+  const currentAllowedCategories: string[] =
+    data?.currentUser?.allowedCategories || adminSession?.allowedCategories || [];
+
+  const isDeskScoped = currentAccessLevel !== 'super_admin' && currentAllowedCategories.length > 0;
+  const canCreateArticle = effectivePermissions.includes('articles.create');
+  const canPublishArticle = effectivePermissions.includes('articles.publish');
+  const canDeleteArticle = effectivePermissions.includes('articles.delete');
+  const canManageUsers = effectivePermissions.includes('users.manage');
 
   const openNewArticleComposer = () => {
     setEditingArticleId(null);
+    const defaultCategory = isDeskScoped
+      ? currentAllowedCategories[0]
+      : data?.categories[0]?.slug || 'india-news';
     setArtForm({
       titleEn: '',
       titleHi: '',
@@ -254,15 +346,15 @@ export function AdminDashboard() {
       summaryHi: '',
       bodyEn: '',
       bodyHi: '',
-      categorySlug: 'india-news',
-      authorName: 'Ananya Deshmukh',
-      authorRole: 'Senior Correspondent',
-      tagsText: 'india-news, breaking',
+      categorySlug: defaultCategory,
+      authorName: adminSession?.name || 'Ananya Deshmukh',
+      authorRole: ACCESS_LEVEL_META[currentAccessLevel]?.shortLabel || 'Correspondent',
+      tagsText: `${defaultCategory}, breaking`,
       featuredImage: data?.media[0]?.url || '/src/assets/images/hero_parliament_india_1795855029624.jpg',
       imageAlt: '',
       imageCaption: '',
       imageCredit: 'Samachar Setu Bureau',
-      status: 'published',
+      status: canPublishArticle ? 'published' : 'draft',
       scheduledAt: '',
       isBreaking: false,
       isFeatured: false,
@@ -410,8 +502,8 @@ export function AdminDashboard() {
             </h1>
             <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {authStatus?.configured
-                ? 'Enter your editorial passcode to access publishing, live coverage, SEO, and monetization controls.'
-                : 'Claim this newsroom desk by choosing an initial editorial passcode (minimum 8 characters). It is hashed securely with scrypt on the server.'}
+                ? 'Sign in with your assigned newsroom staff email and passcode. Modules and desk controls adapt automatically to your individual access level.'
+                : 'Claim this newsroom desk by choosing an initial Super Admin passcode (minimum 8 characters). You can then create staff accounts with per-user access levels.'}
             </p>
           </div>
 
@@ -481,8 +573,14 @@ export function AdminDashboard() {
     { id: 'ads', label: 'Advertisements', icon: <Megaphone className="w-4 h-4" /> },
     { id: 'media', label: 'Media Library', icon: <ImageIcon className="w-4 h-4" /> },
     { id: 'seo', label: 'SEO & Redirects', icon: <Globe className="w-4 h-4" /> },
+    { id: 'users', label: 'Users & Access', icon: <Users className="w-4 h-4" /> },
     { id: 'settings', label: 'Settings & Roles', icon: <Settings className="w-4 h-4" /> },
   ];
+
+  const visibleNavItems = navItems.filter((item) =>
+    effectivePermissions.length === 0 ? item.id === 'dashboard' : canAccessAdminTab(effectivePermissions, item.id)
+  );
+  const accessBadgeLabel = ACCESS_LEVEL_META[currentAccessLevel]?.shortLabel || adminSession.role;
 
   return (
     <div className="min-h-screen bg-[#F9F9F8] dark:bg-[#0B0E14] text-neutral-900 dark:text-neutral-100 flex flex-col lg:flex-row">
@@ -496,7 +594,7 @@ export function AdminDashboard() {
         </div>
 
         <nav aria-label="CMS Modules" className="p-3 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible">
-          {navItems.map((item) => (
+          {visibleNavItems.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -517,8 +615,15 @@ export function AdminDashboard() {
         </nav>
 
         <div className="mt-auto p-4 border-t border-neutral-200 dark:border-neutral-800 hidden lg:block space-y-2 text-xs">
-          <p className="font-semibold truncate">{adminSession.email}</p>
-          <div className="flex items-center justify-between">
+          <div>
+            <p className="font-semibold truncate">{adminSession.name || adminSession.email}</p>
+            <p className="text-[11px] font-data text-neutral-500 truncate">{adminSession.email}</p>
+            <p className="mt-1 text-[10px] font-data uppercase tracking-wider text-[#b91c1c] dark:text-red-400">
+              {accessBadgeLabel}
+              {isDeskScoped ? ` · ${currentAllowedCategories.length} desk${currentAllowedCategories.length > 1 ? 's' : ''}` : ''}
+            </p>
+          </div>
+          <div className="flex items-center justify-between pt-1">
             <Link to="/" className="text-neutral-500 hover:text-[#b91c1c]">
               View Portal
             </Link>
@@ -541,7 +646,12 @@ export function AdminDashboard() {
           <div className="text-xs text-neutral-500 flex items-center gap-2 truncate">
             <span>Newsroom CMS</span>
             <span aria-hidden="true">/</span>
-            <span className="font-semibold text-neutral-950 dark:text-white capitalize">{activeTab}</span>
+            <span className="font-semibold text-neutral-950 dark:text-white capitalize">
+              {activeTab === 'users' ? 'Users & Access' : activeTab}
+            </span>
+            <span className="hidden sm:inline font-data text-[11px] text-neutral-400">
+              ({accessBadgeLabel} · {effectivePermissions.length} perms)
+            </span>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             {toast && (
@@ -551,15 +661,25 @@ export function AdminDashboard() {
             )}
             <button
               type="button"
-              onClick={() => {
-                setActiveTab('articles');
-                openNewArticleComposer();
-              }}
-              className="h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] whitespace-nowrap"
+              onClick={handleLogout}
+              className="lg:hidden inline-flex items-center gap-1 text-xs font-semibold text-red-600"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Article</span>
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout</span>
             </button>
+            {canCreateArticle && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('articles');
+                  openNewArticleComposer();
+                }}
+                className="h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Article</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -706,7 +826,7 @@ export function AdminDashboard() {
                         </div>
                         <div>
                           <label htmlFor="art-category" className="block text-xs font-semibold mb-1">
-                            Category
+                            Category {isDeskScoped ? '(Assigned Desks Only)' : ''}
                           </label>
                           <select
                             id="art-category"
@@ -714,9 +834,11 @@ export function AdminDashboard() {
                             onChange={(e) => setArtForm((p) => ({ ...p, categorySlug: e.target.value }))}
                             className="w-full h-10 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
                           >
-                            {data.categories.map((c) => (
-                              <option key={c.id} value={c.slug}>{c.nameEn} ({c.nameHi})</option>
-                            ))}
+                            {data.categories
+                              .filter((c) => !isDeskScoped || currentAllowedCategories.includes(c.slug))
+                              .map((c) => (
+                                <option key={c.id} value={c.slug}>{c.nameEn} ({c.nameHi})</option>
+                              ))}
                           </select>
                         </div>
                         <div>
@@ -731,10 +853,10 @@ export function AdminDashboard() {
                           >
                             <option value="draft">Draft</option>
                             <option value="in_review">In Review</option>
-                            <option value="approved">Approved</option>
-                            <option value="scheduled">Scheduled</option>
-                            <option value="published">Published</option>
-                            <option value="archived">Archived</option>
+                            <option value="approved" disabled={!canPublishArticle}>Approved{!canPublishArticle ? ' (Publish perm req.)' : ''}</option>
+                            <option value="scheduled" disabled={!canPublishArticle}>Scheduled{!canPublishArticle ? ' (Publish perm req.)' : ''}</option>
+                            <option value="published" disabled={!canPublishArticle}>Published{!canPublishArticle ? ' (Publish perm req.)' : ''}</option>
+                            <option value="archived" disabled={!canPublishArticle}>Archived</option>
                           </select>
                         </div>
                       </div>
@@ -944,17 +1066,21 @@ export function AdminDashboard() {
                                 <button type="button" onClick={() => openEditArticle(art)} className="text-[#b91c1c] font-semibold hover:underline">
                                   Edit
                                 </button>
-                                <button type="button" onClick={() => handleArticleAction(art.id, 'duplicate')} aria-label={`Duplicate ${art.titleEn}`} className="text-neutral-600 dark:text-neutral-400 hover:underline">
-                                  <Copy className="w-3.5 h-3.5 inline" />
-                                </button>
-                                {art.status !== 'published' && (
+                                {canCreateArticle && (
+                                  <button type="button" onClick={() => handleArticleAction(art.id, 'duplicate')} aria-label={`Duplicate ${art.titleEn}`} className="text-neutral-600 dark:text-neutral-400 hover:underline">
+                                    <Copy className="w-3.5 h-3.5 inline" />
+                                  </button>
+                                )}
+                                {art.status !== 'published' && canPublishArticle && (
                                   <button type="button" onClick={() => handleArticleAction(art.id, 'publish')} className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline">
                                     Publish
                                   </button>
                                 )}
-                                <button type="button" onClick={() => handleArticleAction(art.id, 'delete')} aria-label={`Delete ${art.titleEn}`} className="text-red-600 hover:underline">
-                                  <Trash2 className="w-3.5 h-3.5 inline" />
-                                </button>
+                                {canDeleteArticle && (
+                                  <button type="button" onClick={() => handleArticleAction(art.id, 'delete')} aria-label={`Delete ${art.titleEn}`} className="text-red-600 hover:underline">
+                                    <Trash2 className="w-3.5 h-3.5 inline" />
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           ))}
@@ -1548,7 +1674,24 @@ export function AdminDashboard() {
                 </div>
               )}
 
-              {/* 12. SITE SETTINGS, ROLES & ACTIVITY LOGS */}
+              {/* 12. USER-BY-USER ACCESS LEVEL MANAGEMENT */}
+              {activeTab === 'users' && canManageUsers && (
+                <UserAccessManager
+                  users={data.users || []}
+                  categories={data.categories}
+                  currentUserEmail={adminSession.email}
+                  authHeaders={authHeaders}
+                  onUsersUpdated={async (syncedUser) => {
+                    if (syncedUser) {
+                      syncStaffAccessToFirestore(syncedUser).catch(() => {});
+                    }
+                    await loadOverview();
+                  }}
+                  onToast={showToast}
+                />
+              )}
+
+              {/* 13. SITE SETTINGS, ROLES & ACTIVITY LOGS */}
               {activeTab === 'settings' && settingsDraft && (
                 <div className="space-y-6">
                   <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-6 space-y-4 text-xs">
@@ -1589,10 +1732,21 @@ export function AdminDashboard() {
                   {/* RBAC Roles & Audit Logs */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3 text-xs">
-                      <h3 className="font-bold text-sm flex items-center gap-2">
-                        <Shield className="w-4 h-4 text-[#b91c1c]" />
-                        <span>Roles & Editorial Permissions (RBAC)</span>
-                      </h3>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-bold text-sm flex items-center gap-2">
+                          <Shield className="w-4 h-4 text-[#b91c1c]" />
+                          <span>Roles & Editorial Permissions (RBAC)</span>
+                        </h3>
+                        {canManageUsers && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('users')}
+                            className="text-xs font-semibold text-[#b91c1c] hover:underline"
+                          >
+                            Manage Per-User Access →
+                          </button>
+                        )}
+                      </div>
                       <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
                         {data.roles.map((r) => (
                           <div key={r.id} className="py-3 space-y-1">

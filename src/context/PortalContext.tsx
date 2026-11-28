@@ -33,24 +33,32 @@ import {
   TRENDING_SEARCH_KEYWORDS,
 } from '../data/seedData';
 import type {
+  AccessLevel,
   Advertisement,
   Article,
   BookmarkRecord,
   BreakingNewsItem,
   Category,
+  CmsUserAccess,
   GalleryItem,
   Language,
   LiveEvent,
+  PermissionKey,
   ReadingHistoryRecord,
   SiteSettings,
   UserPreferences,
   VideoItem,
 } from '../types/news';
 
-interface AdminSession {
+export interface AdminSession {
   token: string;
+  id?: string;
+  name?: string;
   email: string;
   role: string;
+  accessLevel?: AccessLevel;
+  permissions?: PermissionKey[];
+  allowedCategories?: string[];
 }
 
 interface PortalContextValue {
@@ -89,6 +97,7 @@ interface PortalContextValue {
   adminSession: AdminSession | null;
   setAdminSession: (session: AdminSession | null) => void;
   syncArticleToFirestore: (article: Article) => Promise<void>;
+  syncStaffAccessToFirestore: (staff: CmsUserAccess) => Promise<void>;
 }
 
 const PortalContext = createContext<PortalContextValue | null>(null);
@@ -505,6 +514,30 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     [isFirebaseAdmin]
   );
 
+  const syncStaffAccessToFirestore = useCallback(
+    async (staff: CmsUserAccess) => {
+      if (!isFirebaseAdmin) return;
+      const path = `staff_access/${staff.id}`;
+      try {
+        await setDoc(doc(db, 'staff_access', staff.id), {
+          name: staff.name.slice(0, 100),
+          email: staff.email.slice(0, 200),
+          deskTitle: staff.deskTitle.slice(0, 100),
+          accessLevel: staff.accessLevel,
+          grantedPermissions: staff.grantedPermissions.slice(0, 20),
+          revokedPermissions: staff.revokedPermissions.slice(0, 20),
+          allowedCategories: staff.allowedCategories.slice(0, 30),
+          status: staff.status,
+          createdAt: staff.createdAt,
+          updatedAt: staff.updatedAt,
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, path);
+      }
+    },
+    [isFirebaseAdmin]
+  );
+
   const value: PortalContextValue = {
     lang,
     setLang,
@@ -539,6 +572,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     adminSession,
     setAdminSession,
     syncArticleToFirestore,
+    syncStaffAccessToFirestore,
   };
 
   return <PortalContext.Provider value={value}>{children}</PortalContext.Provider>;

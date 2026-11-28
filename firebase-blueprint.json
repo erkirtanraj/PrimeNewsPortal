@@ -241,6 +241,24 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["actorEmail", "action", "entityType", "summary", "createdAt"]
+    },
+    "StaffAccess": {
+      "title": "StaffAccess",
+      "description": "User-by-user editorial access level, granular permission grants/revocations, and category desk scope.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "deskTitle": { "type": "string", "maxLength": 100 },
+        "accessLevel": { "type": "string", "enum": ["super_admin", "managing_editor", "desk_editor", "reporter", "moderator", "ad_manager", "custom"] },
+        "grantedPermissions": { "type": "array" },
+        "revokedPermissions": { "type": "array" },
+        "allowedCategories": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "accessLevel", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -299,6 +317,10 @@
     "/activity_logs/{logId}": {
       "schema": { "$ref": "#/entities/ActivityLog" },
       "description": "Admin-only editorial activity audit logs."
+    },
+    "/staff_access/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffAccess" },
+      "description": "Per-user editorial access control profiles with granular permissions and category desk scope (admin-only writes, no self-escalation)."
     }
   }
 }

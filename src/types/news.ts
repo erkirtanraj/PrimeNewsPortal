@@ -325,3 +325,47 @@ export interface EditorialRole {
   permissions: string[];
   membersCount: number;
 }
+
+export type AccessLevel =
+  | 'super_admin'
+  | 'managing_editor'
+  | 'desk_editor'
+  | 'reporter'
+  | 'moderator'
+  | 'ad_manager'
+  | 'custom';
+
+export type PermissionKey =
+  | 'articles.create'
+  | 'articles.edit_all'
+  | 'articles.publish'
+  | 'articles.delete'
+  | 'breaking.manage'
+  | 'live_blog.manage'
+  | 'videos.manage'
+  | 'categories.manage'
+  | 'homepage.manage'
+  | 'media.manage'
+  | 'comments.moderate'
+  | 'ads.manage'
+  | 'seo.manage'
+  | 'analytics.view'
+  | 'settings.manage'
+  | 'users.manage';
+
+export interface CmsUserAccess {
+  id: string;
+  name: string;
+  email: string;
+  deskTitle: string;
+  accessLevel: AccessLevel;
+  grantedPermissions: PermissionKey[];
+  revokedPermissions: PermissionKey[];
+  allowedCategories: string[];
+  status: 'active' | 'suspended';
+  hasPasscode?: boolean;
+  lastLoginAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+

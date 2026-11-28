@@ -36,6 +36,11 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
 
   // 8. Activity logs immutable audit trail
   assert.match(rules, /match \/activity_logs\/\{logId\}[\s\S]*allow update, delete: if false;/);
+
+  // 9. Per-user staff_access collection enforces admin-only writes & validated schema
+  assert.match(rules, /function isValidStaffAccess\(data\)/);
+  assert.match(rules, /match \/staff_access\/\{staffId\}[\s\S]*allow create: if isValidId\(staffId\) && isValidStaffAccess\(incoming\(\)\) && isAdmin\(\);/);
+  assert.match(rules, /match \/staff_access\/\{staffId\}[\s\S]*allow list: if isAdmin\(\);/);
 });
 
 test('every collection in firebase-blueprint.json has a corresponding match block in firestore.rules', () => {
@@ -54,6 +59,7 @@ test('every collection in firebase-blueprint.json has a corresponding match bloc
     'advertisements',
     'site_settings',
     'activity_logs',
+    'staff_access',
   ];
 
   for (const col of topCollections) {
@@ -63,5 +69,6 @@ test('every collection in firebase-blueprint.json has a corresponding match bloc
       `Missing match block for collection /${col}`
     );
   }
-  assert.ok(Object.keys(blueprint.firestore).length >= 14);
+  assert.ok(Object.keys(blueprint.firestore).length >= 15);
 });
+

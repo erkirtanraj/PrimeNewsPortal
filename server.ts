@@ -10,6 +10,7 @@ import {
   DEFAULT_ARTICLES,
   DEFAULT_BREAKING_NEWS,
   DEFAULT_CATEGORIES,
+  DEFAULT_CMS_USERS,
   DEFAULT_COMMENTS,
   DEFAULT_GALLERIES,
   DEFAULT_LIVE_EVENTS,
@@ -20,6 +21,14 @@ import {
   DEFAULT_VIDEOS,
   TRENDING_SEARCH_KEYWORDS,
 } from './src/data/seedData.ts';
+import {
+  canAccessCategoryDesk,
+  hasEffectivePermission,
+  isValidAccessLevel,
+  resolveEffectivePermissions,
+  sanitizePermissionList,
+  validateUserAccessMutation,
+} from './src/lib/access-control.ts';
 import {
   estimateReadingTime,
   generateSlug,
@@ -35,17 +44,20 @@ import {
   generateSitemapIndexXml,
 } from './src/lib/seo-xml.ts';
 import type {
+  AccessLevel,
   ActivityLog,
   Advertisement,
   Article,
   ArticleStatus,
   BreakingNewsItem,
   Category,
+  CmsUserAccess,
   CommentItem,
   GalleryItem,
   LiveEvent,
   LiveUpdate,
   MediaAsset,
+  PermissionKey,
   RedirectRule,
   SiteSettings,
   VideoItem,
@@ -56,6 +68,29 @@ dotenv.config();
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+interface StoredHash {
+  salt: string;
+  derivedHex: string;
+  claimedBy: string;
+}
+
+interface CmsUserRecord extends CmsUserAccess {
+  passcodeHash?: { salt: string; derivedHex: string };
+}
+
+interface ResolvedAdminSession {
+  token: string;
+  userId: string;
+  name: string;
+  email: string;
+  accessLevel: AccessLevel;
+  permissions: PermissionKey[];
+  allowedCategories: string[];
+  expiresAt: number;
+}
+
+type AuthedRequest = Request & { adminSession?: ResolvedAdminSession };
 
 // --- Editorial Server State (hydrated with bilingual seed catalog & synced with CMS + Firestore) ---
 const store = {
@@ -71,6 +106,7 @@ const store = {
   redirects: structuredClone(DEFAULT_REDIRECTS) as RedirectRule[],
   activityLogs: structuredClone(DEFAULT_ACTIVITY_LOGS) as ActivityLog[],
   settings: structuredClone(DEFAULT_SITE_SETTINGS) as SiteSettings,
+  cmsUsers: structuredClone(DEFAULT_CMS_USERS) as CmsUserRecord[],
   searchQueries: new Map<string, number>([
     ['Parliament Bill', 184],
     ['Railway Recruitment', 246],
@@ -81,18 +117,27 @@ const store = {
   pageViews: 148290,
 };
 
-// --- Admin Authentication (scrypt + timing-safe compare + in-memory HMAC Bearer sessions) ---
-interface StoredHash {
-  salt: string;
-  derivedHex: string;
-  claimedBy: string;
+function toPublicUserAccess(user: CmsUserRecord): CmsUserAccess {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    deskTitle: user.deskTitle,
+    accessLevel: user.accessLevel,
+    grantedPermissions: [...user.grantedPermissions],
+    revokedPermissions: [...user.revokedPermissions],
+    allowedCategories: [...user.allowedCategories],
+    status: user.status,
+    hasPasscode: Boolean(user.passcodeHash) || user.accessLevel === 'super_admin',
+    lastLoginAt: user.lastLoginAt,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
 }
 
+// --- Multi-User Editorial Authentication (scrypt + timing-safe compare + in-memory HMAC Bearer sessions) ---
 let claimedAdminHash: StoredHash | null = null;
-const activeSessions = new Map<
-  string,
-  { email: string; role: 'Admin' | 'Editor'; expiresAt: number }
->();
+const activeSessions = new Map<string, { userId: string; email: string; expiresAt: number }>();
 
 function hashPasscode(passcode: string, salt?: string): { salt: string; derivedHex: string } {
   const actualSalt = salt || crypto.randomBytes(16).toString('hex');
@@ -113,19 +158,27 @@ function verifyEnvPasscode(input: string, envPasscode: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-function issueSessionToken(email: string, role: 'Admin' | 'Editor' = 'Admin'): string {
+function revokeUserSessions(userId: string) {
+  for (const [token, sess] of activeSessions.entries()) {
+    if (sess.userId === userId) {
+      activeSessions.delete(token);
+    }
+  }
+}
+
+function issueSessionToken(user: CmsUserRecord): string {
   const raw = crypto.randomBytes(24).toString('hex');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(raw).digest('hex');
   const token = `${raw}.${sig}`;
   activeSessions.set(token, {
-    email,
-    role,
+    userId: user.id,
+    email: user.email,
     expiresAt: Date.now() + 1000 * 60 * 60 * 12,
   });
   return token;
 }
 
-function getSessionFromHeader(req: Request) {
+function getSessionFromHeader(req: Request): ResolvedAdminSession | null {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) return null;
   const token = header.slice('Bearer '.length).trim();
@@ -135,7 +188,22 @@ function getSessionFromHeader(req: Request) {
     activeSessions.delete(token);
     return null;
   }
-  return { ...session, token };
+  // Always resolve live user record so suspension or permission revocation applies immediately
+  const liveUser = store.cmsUsers.find((u) => u.id === session.userId);
+  if (!liveUser || liveUser.status !== 'active') {
+    activeSessions.delete(token);
+    return null;
+  }
+  return {
+    token,
+    userId: liveUser.id,
+    name: liveUser.name,
+    email: liveUser.email,
+    accessLevel: liveUser.accessLevel,
+    permissions: resolveEffectivePermissions(liveUser),
+    allowedCategories: [...liveUser.allowedCategories],
+    expiresAt: session.expiresAt,
+  };
 }
 
 function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
@@ -143,8 +211,24 @@ function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
   if (!session) {
     return res.status(401).json({ error: 'Authentication required for editorial CMS access.' });
   }
-  (req as Request & { adminSession?: typeof session }).adminSession = session;
+  (req as AuthedRequest).adminSession = session;
   next();
+}
+
+function requirePermission(...anyOf: PermissionKey[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const session = getSessionFromHeader(req);
+    if (!session) {
+      return res.status(401).json({ error: 'Authentication required for editorial CMS access.' });
+    }
+    (req as AuthedRequest).adminSession = session;
+    if (anyOf.length > 0 && !anyOf.some((perm) => session.permissions.includes(perm))) {
+      return res.status(403).json({
+        error: `Access denied. Required permission: ${anyOf.join(' or ')}.`,
+      });
+    }
+    next();
+  };
 }
 
 // --- Simple Sliding-Window Rate Limiter ---
@@ -614,7 +698,7 @@ async function startServer() {
     res.json({ data: store.settings });
   });
 
-  // --- Editorial Auth Endpoints (scrypt + First-Run Claim + Bearer Sessions) ---
+  // --- Editorial Auth Endpoints (scrypt + First-Run Claim + Per-User Login + Bearer Sessions) ---
   app.get('/api/v1/auth/admin-status', (req, res) => {
     const envConfigured = Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length >= 4);
     const session = getSessionFromHeader(req);
@@ -622,7 +706,17 @@ async function startServer() {
       configured: envConfigured || Boolean(claimedAdminHash),
       envLocked: envConfigured,
       authenticated: Boolean(session),
-      user: session ? { email: session.email, role: session.role } : null,
+      user: session
+        ? {
+            id: session.userId,
+            name: session.name,
+            email: session.email,
+            role: session.accessLevel,
+            accessLevel: session.accessLevel,
+            permissions: session.permissions,
+            allowedCategories: session.allowedCategories,
+          }
+        : null,
     });
   });
 
@@ -637,13 +731,53 @@ async function startServer() {
     }
     const adminEmail =
       typeof email === 'string' && email.includes('@')
-        ? email.trim().slice(0, 120)
-        : 'editor@samacharsetu.in';
+        ? email.trim().toLowerCase().slice(0, 120)
+        : 'akinfotekind@gmail.com';
     const hashed = hashPasscode(passcode.trim());
     claimedAdminHash = { ...hashed, claimedBy: adminEmail };
-    const token = issueSessionToken(adminEmail, 'Admin');
-    recordAudit(adminEmail, 'ADMIN_CLAIMED', 'auth', 'admin', 'Initialized first-run editorial CMS passcode');
-    res.status(201).json({ token, user: { email: adminEmail, role: 'Admin' } });
+
+    const now = new Date().toISOString();
+    let adminUser = store.cmsUsers.find((u) => u.email.toLowerCase() === adminEmail);
+    if (!adminUser) {
+      adminUser = {
+        id: `usr-${Date.now()}`,
+        name: 'Chief Editorial Admin',
+        email: adminEmail,
+        deskTitle: 'Editor-in-Chief',
+        accessLevel: 'super_admin',
+        grantedPermissions: [],
+        revokedPermissions: [],
+        allowedCategories: [],
+        status: 'active',
+        passcodeHash: hashed,
+        lastLoginAt: now,
+        createdAt: now,
+        updatedAt: now,
+      };
+      store.cmsUsers.unshift(adminUser);
+    } else {
+      adminUser.accessLevel = 'super_admin';
+      adminUser.status = 'active';
+      adminUser.passcodeHash = hashed;
+      adminUser.lastLoginAt = now;
+      adminUser.updatedAt = now;
+    }
+
+    const token = issueSessionToken(adminUser);
+    const permissions = resolveEffectivePermissions(adminUser);
+    recordAudit(adminUser.email, 'ADMIN_CLAIMED', 'auth', adminUser.id, 'Initialized first-run editorial CMS passcode');
+    res.status(201).json({
+      token,
+      user: {
+        id: adminUser.id,
+        name: adminUser.name,
+        email: adminUser.email,
+        role: adminUser.accessLevel,
+        accessLevel: adminUser.accessLevel,
+        permissions,
+        allowedCategories: adminUser.allowedCategories,
+      },
+    });
   });
 
   app.post('/api/v1/auth/login', rateLimit(15, 60_000), (req, res) => {
@@ -651,25 +785,89 @@ async function startServer() {
     if (typeof passcode !== 'string' || !passcode.trim()) {
       return res.status(400).json({ error: 'Editorial passcode is required.' });
     }
+    const cleanPasscode = passcode.trim();
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+
+    // 1. Check individual staff account with per-user scrypt hash
+    const matchedUser = normalizedEmail
+      ? store.cmsUsers.find((u) => u.email.toLowerCase() === normalizedEmail)
+      : undefined;
+
+    if (matchedUser && matchedUser.passcodeHash) {
+      if (matchedUser.status === 'suspended') {
+        return res.status(403).json({ error: 'This staff account is currently suspended. Contact your Super Admin.' });
+      }
+      if (!verifyPasscode(cleanPasscode, matchedUser.passcodeHash)) {
+        return res.status(401).json({ error: 'Invalid email or editorial passcode.' });
+      }
+      matchedUser.lastLoginAt = new Date().toISOString();
+      const token = issueSessionToken(matchedUser);
+      const permissions = resolveEffectivePermissions(matchedUser);
+      recordAudit(
+        matchedUser.email,
+        'STAFF_LOGIN',
+        'auth',
+        matchedUser.id,
+        `Signed in (${matchedUser.accessLevel}, ${permissions.length} permissions)`
+      );
+      return res.json({
+        token,
+        user: {
+          id: matchedUser.id,
+          name: matchedUser.name,
+          email: matchedUser.email,
+          role: matchedUser.accessLevel,
+          accessLevel: matchedUser.accessLevel,
+          permissions,
+          allowedCategories: matchedUser.allowedCategories,
+        },
+      });
+    }
+
+    // 2. Fallback to environment ADMIN_PASSCODE or claimed Super Admin passcode
     let valid = false;
-    let resolvedEmail = typeof email === 'string' && email.includes('@') ? email.trim() : 'editor@samacharsetu.in';
+    let targetAdmin = store.cmsUsers.find((u) => u.accessLevel === 'super_admin' && u.status === 'active');
 
     if (envPasscode && envPasscode.length >= 4) {
-      valid = verifyEnvPasscode(passcode.trim(), envPasscode);
+      valid = verifyEnvPasscode(cleanPasscode, envPasscode);
+      if (valid && matchedUser && matchedUser.status === 'active' && matchedUser.accessLevel === 'super_admin') {
+        targetAdmin = matchedUser;
+      }
     } else if (claimedAdminHash) {
-      valid = verifyPasscode(passcode.trim(), claimedAdminHash);
-      resolvedEmail = claimedAdminHash.claimedBy;
+      if (!normalizedEmail || normalizedEmail === claimedAdminHash.claimedBy.toLowerCase()) {
+        valid = verifyPasscode(cleanPasscode, claimedAdminHash);
+        targetAdmin = store.cmsUsers.find(
+          (u) => u.email.toLowerCase() === claimedAdminHash!.claimedBy.toLowerCase()
+        ) || targetAdmin;
+      }
     } else {
       return res.status(400).json({ error: 'No editorial passcode configured yet. Complete first-run setup.' });
     }
 
-    if (!valid) {
-      return res.status(401).json({ error: 'Invalid editorial passcode.' });
+    if (!valid || !targetAdmin) {
+      return res.status(401).json({ error: 'Invalid email or editorial passcode.' });
     }
-    const token = issueSessionToken(resolvedEmail, 'Admin');
-    recordAudit(resolvedEmail, 'ADMIN_LOGIN', 'auth', 'admin', 'Signed in to CMS Admin Dashboard');
-    res.json({ token, user: { email: resolvedEmail, role: 'Admin' } });
+    if (targetAdmin.status === 'suspended') {
+      return res.status(403).json({ error: 'This account is suspended.' });
+    }
+
+    targetAdmin.lastLoginAt = new Date().toISOString();
+    const token = issueSessionToken(targetAdmin);
+    const permissions = resolveEffectivePermissions(targetAdmin);
+    recordAudit(targetAdmin.email, 'ADMIN_LOGIN', 'auth', targetAdmin.id, `Signed in to CMS (${targetAdmin.accessLevel})`);
+    res.json({
+      token,
+      user: {
+        id: targetAdmin.id,
+        name: targetAdmin.name,
+        email: targetAdmin.email,
+        role: targetAdmin.accessLevel,
+        accessLevel: targetAdmin.accessLevel,
+        permissions,
+        allowedCategories: targetAdmin.allowedCategories,
+      },
+    });
   });
 
   app.post('/api/v1/auth/logout', (req, res) => {
@@ -678,18 +876,26 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // --- Protected CMS Admin APIs ---
-  app.get('/api/v1/admin/overview', requireAdminAuth, (_req, res) => {
+  // --- Protected CMS Admin APIs (Per-User Permission Enforced) ---
+  app.get('/api/v1/admin/overview', requireAdminAuth, (req, res) => {
     processScheduledArticles();
-    const published = store.articles.filter((a) => a.status === 'published');
-    const drafts = store.articles.filter((a) => a.status === 'draft' || a.status === 'in_review');
-    const scheduled = store.articles.filter((a) => a.status === 'scheduled');
-    const totalArticleViews = store.articles.reduce((sum, a) => sum + a.views, 0);
+    const session = (req as AuthedRequest).adminSession!;
+    const canManageUsers = session.permissions.includes('users.manage');
+
+    const visibleArticles =
+      session.allowedCategories.length > 0 && session.accessLevel !== 'super_admin'
+        ? store.articles.filter((a) => session.allowedCategories.includes(a.categorySlug))
+        : store.articles;
+
+    const published = visibleArticles.filter((a) => a.status === 'published');
+    const drafts = visibleArticles.filter((a) => a.status === 'draft' || a.status === 'in_review');
+    const scheduled = visibleArticles.filter((a) => a.status === 'scheduled');
+    const totalArticleViews = visibleArticles.reduce((sum, a) => sum + a.views, 0);
     const totalVideoViews = store.videos.reduce((sum, v) => sum + v.views, 0);
 
     const categoryStats = store.categories
       .map((cat) => {
-        const catArticles = store.articles.filter((a) => a.categorySlug === cat.slug);
+        const catArticles = visibleArticles.filter((a) => a.categorySlug === cat.slug);
         return {
           name: cat.nameEn,
           slug: cat.slug,
@@ -706,9 +912,44 @@ async function startServer() {
       .sort((a, b) => b.count - a.count)
       .slice(0, 8);
 
+    const computedRoles = [
+      {
+        id: 'role-admin',
+        name: 'Admin' as const,
+        permissions: ['super_admin', 'users.manage', 'settings.manage', 'articles.publish', 'articles.delete'],
+        membersCount: store.cmsUsers.filter((u) => u.accessLevel === 'super_admin').length,
+      },
+      {
+        id: 'role-editor',
+        name: 'Editor' as const,
+        permissions: ['managing_editor', 'desk_editor', 'articles.publish', 'breaking.manage', 'live_blog.manage'],
+        membersCount: store.cmsUsers.filter((u) => u.accessLevel === 'managing_editor' || u.accessLevel === 'desk_editor').length,
+      },
+      {
+        id: 'role-reporter',
+        name: 'Reporter' as const,
+        permissions: ['articles.create', 'media.manage', 'desk_scoped'],
+        membersCount: store.cmsUsers.filter((u) => u.accessLevel === 'reporter').length,
+      },
+      {
+        id: 'role-reader',
+        name: 'Reader' as const,
+        permissions: DEFAULT_ROLES[3]?.permissions || ['read_public_news'],
+        membersCount: 1240,
+      },
+    ];
+
     res.json({
+      currentUser: {
+        id: session.userId,
+        name: session.name,
+        email: session.email,
+        accessLevel: session.accessLevel,
+        permissions: session.permissions,
+        allowedCategories: session.allowedCategories,
+      },
       stats: {
-        totalArticles: store.articles.length,
+        totalArticles: visibleArticles.length,
         publishedArticles: published.length,
         draftArticles: drafts.length,
         scheduledArticles: scheduled.length,
@@ -719,7 +960,7 @@ async function startServer() {
       },
       categoryStats,
       topSearches,
-      articles: store.articles,
+      articles: visibleArticles,
       categories: [...store.categories].sort((a, b) => a.order - b.order),
       breakingNews: store.breakingNews,
       liveEvents: store.liveEvents,
@@ -731,24 +972,216 @@ async function startServer() {
       redirects: store.redirects,
       settings: store.settings,
       activityLogs: store.activityLogs,
-      roles: DEFAULT_ROLES,
+      roles: computedRoles,
+      users: canManageUsers ? store.cmsUsers.map(toPublicUserAccess) : [],
     });
   });
 
-  app.post('/api/v1/admin/articles', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  // --- User-by-User Access Control APIs (Super Admin / users.manage only) ---
+  app.get('/api/v1/admin/users', requirePermission('users.manage'), (_req, res) => {
+    res.json({ data: store.cmsUsers.map(toPublicUserAccess) });
+  });
+
+  app.post('/api/v1/admin/users', requirePermission('users.manage'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
+    const body = req.body || {};
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 160) : '';
+    const deskTitle = typeof body.deskTitle === 'string' ? body.deskTitle.trim().slice(0, 100) : 'Editorial Staff';
+    const passcode = typeof body.passcode === 'string' ? body.passcode.trim() : '';
+
+    if (name.length < 2) {
+      return res.status(400).json({ error: 'Staff full name must be at least 2 characters.' });
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'A valid staff email address is required.' });
+    }
+    if (store.cmsUsers.some((u) => u.email.toLowerCase() === email)) {
+      return res.status(409).json({ error: 'A staff account with this email already exists.' });
+    }
+    if (!isValidAccessLevel(body.accessLevel)) {
+      return res.status(400).json({ error: 'Select a valid access level preset.' });
+    }
+    if (passcode.length < 8) {
+      return res.status(400).json({ error: 'Initial staff passcode must be at least 8 characters.' });
+    }
+
+    const grantedPermissions = sanitizePermissionList(body.grantedPermissions);
+    const revokedPermissions = sanitizePermissionList(body.revokedPermissions).filter(
+      (p) => !grantedPermissions.includes(p)
+    );
+    const validCatSet = new Set(store.categories.map((c) => c.slug));
+    const allowedCategories = Array.isArray(body.allowedCategories)
+      ? Array.from(new Set(body.allowedCategories.filter((c: unknown) => typeof c === 'string' && validCatSet.has(c))))
+      : [];
+
+    const now = new Date().toISOString();
+    const record: CmsUserRecord = {
+      id: `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      email,
+      deskTitle: deskTitle || 'Editorial Desk',
+      accessLevel: body.accessLevel,
+      grantedPermissions,
+      revokedPermissions,
+      allowedCategories: allowedCategories as string[],
+      status: body.status === 'suspended' ? 'suspended' : 'active',
+      passcodeHash: hashPasscode(passcode),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    store.cmsUsers.push(record);
+    recordAudit(
+      session.email,
+      'USER_ACCESS_CREATED',
+      'user_access',
+      record.id,
+      `Provisioned ${record.email} as ${record.accessLevel} (${resolveEffectivePermissions(record).length} permissions)`
+    );
+    res.status(201).json({ data: toPublicUserAccess(record) });
+  });
+
+  app.put('/api/v1/admin/users/:id', requirePermission('users.manage'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
+    const target = store.cmsUsers.find((u) => u.id === req.params.id);
+    if (!target) return res.status(404).json({ error: 'Staff user not found.' });
+
+    const body = req.body || {};
+    const nextLevel: AccessLevel = isValidAccessLevel(body.accessLevel) ? body.accessLevel : target.accessLevel;
+    const nextStatus: 'active' | 'suspended' =
+      body.status === 'active' || body.status === 'suspended' ? body.status : target.status;
+    const nextGranted =
+      body.grantedPermissions !== undefined
+        ? sanitizePermissionList(body.grantedPermissions)
+        : target.grantedPermissions;
+    const nextRevoked =
+      body.revokedPermissions !== undefined
+        ? sanitizePermissionList(body.revokedPermissions).filter((p) => !nextGranted.includes(p))
+        : target.revokedPermissions;
+
+    const governance = validateUserAccessMutation(
+      session.email,
+      session.permissions,
+      target,
+      {
+        accessLevel: nextLevel,
+        status: nextStatus,
+        grantedPermissions: nextGranted,
+        revokedPermissions: nextRevoked,
+      },
+      store.cmsUsers,
+      false
+    );
+    if (!governance.allowed) {
+      return res.status(403).json({ error: governance.reason || 'Access update rejected.' });
+    }
+
+    if (typeof body.name === 'string' && body.name.trim().length >= 2) {
+      target.name = body.name.trim().slice(0, 100);
+    }
+    if (typeof body.deskTitle === 'string') {
+      target.deskTitle = body.deskTitle.trim().slice(0, 100);
+    }
+    target.accessLevel = nextLevel;
+    target.status = nextStatus;
+    target.grantedPermissions = nextGranted;
+    target.revokedPermissions = nextRevoked;
+
+    if (Array.isArray(body.allowedCategories)) {
+      const validCatSet = new Set(store.categories.map((c) => c.slug));
+      target.allowedCategories = Array.from(
+        new Set(body.allowedCategories.filter((c: unknown) => typeof c === 'string' && validCatSet.has(c)))
+      ) as string[];
+    }
+    target.updatedAt = new Date().toISOString();
+
+    if (target.status === 'suspended') {
+      revokeUserSessions(target.id);
+    }
+
+    recordAudit(
+      session.email,
+      'USER_ACCESS_UPDATED',
+      'user_access',
+      target.id,
+      `Updated ${target.email}: level=${target.accessLevel}, status=${target.status}, effective=${resolveEffectivePermissions(target).length} perms`
+    );
+    res.json({ data: toPublicUserAccess(target) });
+  });
+
+  app.post('/api/v1/admin/users/:id/reset-passcode', requirePermission('users.manage'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
+    const target = store.cmsUsers.find((u) => u.id === req.params.id);
+    if (!target) return res.status(404).json({ error: 'Staff user not found.' });
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (passcode.length < 8) {
+      return res.status(400).json({ error: 'New passcode must be at least 8 characters.' });
+    }
+    target.passcodeHash = hashPasscode(passcode);
+    target.updatedAt = new Date().toISOString();
+    revokeUserSessions(target.id);
+    recordAudit(
+      session.email,
+      'USER_PASSCODE_RESET',
+      'user_access',
+      target.id,
+      `Rotated CMS passcode and invalidated active sessions for ${target.email}`
+    );
+    res.json({ data: toPublicUserAccess(target) });
+  });
+
+  app.delete('/api/v1/admin/users/:id', requirePermission('users.manage'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
+    const idx = store.cmsUsers.findIndex((u) => u.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Staff user not found.' });
+    const target = store.cmsUsers[idx];
+
+    const governance = validateUserAccessMutation(
+      session.email,
+      session.permissions,
+      target,
+      {},
+      store.cmsUsers,
+      true
+    );
+    if (!governance.allowed) {
+      return res.status(403).json({ error: governance.reason || 'Cannot delete user.' });
+    }
+
+    store.cmsUsers.splice(idx, 1);
+    revokeUserSessions(target.id);
+    recordAudit(session.email, 'USER_ACCESS_DELETED', 'user_access', target.id, `Removed staff account: ${target.email}`);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/v1/admin/articles', requirePermission('articles.create'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
+    const actor = session.email;
     const body = req.body || {};
     if (typeof body.titleEn !== 'string' || body.titleEn.trim().length < 4) {
       return res.status(400).json({ error: 'English headline must be at least 4 characters.' });
     }
+    const categorySlug = typeof body.categorySlug === 'string' && body.categorySlug ? body.categorySlug : 'india-news';
+    if (!canAccessCategoryDesk({ accessLevel: session.accessLevel, allowedCategories: session.allowedCategories, status: 'active' }, categorySlug)) {
+      return res.status(403).json({ error: `Your account is not authorized to publish under category "${categorySlug}".` });
+    }
+
+    const requestedStatus: ArticleStatus = ['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived'].includes(body.status)
+      ? body.status
+      : 'draft';
+    if (['approved', 'scheduled', 'published'].includes(requestedStatus) && !session.permissions.includes('articles.publish')) {
+      return res.status(403).json({
+        error: 'Your access level does not include direct publish rights. Save as Draft or In Review instead.',
+      });
+    }
+
     const now = new Date().toISOString();
     const rawSlug = typeof body.slug === 'string' && body.slug.trim() ? generateSlug(body.slug) : generateSlug(body.titleEn);
     const uniqueSlug = store.articles.some((a) => a.slug === rawSlug)
       ? `${rawSlug}-${Date.now().toString().slice(-4)}`
       : rawSlug;
-    const status: ArticleStatus = ['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived'].includes(body.status)
-      ? body.status
-      : 'draft';
+    const status: ArticleStatus = requestedStatus;
 
     const newArticle: Article = {
       id: `art-${Date.now()}`,
@@ -759,13 +1192,13 @@ async function startServer() {
       summaryHi: String(body.summaryHi || body.summaryEn || '').trim().slice(0, 600),
       bodyEn: String(body.bodyEn || '').trim().slice(0, 35000),
       bodyHi: String(body.bodyHi || body.bodyEn || '').trim().slice(0, 35000),
-      categorySlug: typeof body.categorySlug === 'string' && body.categorySlug ? body.categorySlug : 'india-news',
+      categorySlug,
       subcategorySlug: typeof body.subcategorySlug === 'string' ? body.subcategorySlug : undefined,
       tags: Array.isArray(body.tags)
         ? body.tags.map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 10)
         : [],
-      authorId: 'author-cms',
-      authorName: String(body.authorName || 'Samachar Setu Bureau').trim().slice(0, 100),
+      authorId: session.userId,
+      authorName: String(body.authorName || session.name || 'Samachar Setu Bureau').trim().slice(0, 100),
       authorRole: String(body.authorRole || 'Editorial Desk').trim().slice(0, 100),
       featuredImage: sanitizeSafeUrl(body.featuredImage) !== '#' ? sanitizeSafeUrl(body.featuredImage) : store.media[0]?.url || '',
       imageAlt: String(body.imageAlt || body.titleEn).trim().slice(0, 240),
@@ -800,12 +1233,30 @@ async function startServer() {
     res.status(201).json({ data: newArticle });
   });
 
-  app.put('/api/v1/admin/articles/:id', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.put('/api/v1/admin/articles/:id', requirePermission('articles.edit_all', 'articles.create'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
+    const actor = session.email;
     const article = store.articles.find((a) => a.id === req.params.id);
     if (!article) return res.status(404).json({ error: 'Article not found' });
 
+    if (!session.permissions.includes('articles.edit_all') && article.authorId !== session.userId) {
+      return res.status(403).json({ error: 'You can only edit drafts you authored unless granted Edit Any Article permission.' });
+    }
+
     const body = req.body || {};
+    const targetCategory = typeof body.categorySlug === 'string' && body.categorySlug ? body.categorySlug : article.categorySlug;
+    if (!canAccessCategoryDesk({ accessLevel: session.accessLevel, allowedCategories: session.allowedCategories, status: 'active' }, targetCategory)) {
+      return res.status(403).json({ error: `Your account is not authorized for category "${targetCategory}".` });
+    }
+    if (
+      typeof body.status === 'string' &&
+      ['approved', 'scheduled', 'published'].includes(body.status) &&
+      body.status !== article.status &&
+      !session.permissions.includes('articles.publish')
+    ) {
+      return res.status(403).json({ error: 'Your access level does not include publishing or approval rights.' });
+    }
+
     const now = new Date().toISOString();
 
     // Save previous revision before modifying
@@ -879,8 +1330,8 @@ async function startServer() {
     res.json({ data: article });
   });
 
-  app.post('/api/v1/admin/articles/:id/duplicate', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.post('/api/v1/admin/articles/:id/duplicate', requirePermission('articles.create'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
     const source = store.articles.find((a) => a.id === req.params.id);
     if (!source) return res.status(404).json({ error: 'Article not found' });
     const now = new Date().toISOString();
@@ -889,28 +1340,29 @@ async function startServer() {
       id: `art-${Date.now()}`,
       slug: `${source.slug}-copy-${Date.now().toString().slice(-4)}`,
       titleEn: `${source.titleEn} (Copy)`,
+      authorId: session.userId,
       status: 'draft',
       views: 0,
       createdAt: now,
       updatedAt: now,
     };
     store.articles.unshift(copy);
-    recordAudit(actor, 'ARTICLE_DUPLICATED', 'article', copy.id, `Duplicated ${source.titleEn}`);
+    recordAudit(session.email, 'ARTICLE_DUPLICATED', 'article', copy.id, `Duplicated ${source.titleEn}`);
     res.status(201).json({ data: copy });
   });
 
-  app.delete('/api/v1/admin/articles/:id', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.delete('/api/v1/admin/articles/:id', requirePermission('articles.delete'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
     const idx = store.articles.findIndex((a) => a.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Article not found' });
     const [removed] = store.articles.splice(idx, 1);
-    recordAudit(actor, 'ARTICLE_DELETED', 'article', removed.id, `Deleted: ${removed.titleEn}`);
+    recordAudit(session.email, 'ARTICLE_DELETED', 'article', removed.id, `Deleted: ${removed.titleEn}`);
     res.json({ ok: true });
   });
 
   // Categories CRUD
-  app.post('/api/v1/admin/categories', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.post('/api/v1/admin/categories', requirePermission('categories.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const { nameEn, nameHi, descriptionEn, descriptionHi, isRegional, parentSlug } = req.body || {};
     if (typeof nameEn !== 'string' || nameEn.trim().length < 2) {
       return res.status(400).json({ error: 'Category English name is required.' });
@@ -936,8 +1388,8 @@ async function startServer() {
     res.status(201).json({ data: category });
   });
 
-  app.delete('/api/v1/admin/categories/:id', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.delete('/api/v1/admin/categories/:id', requirePermission('categories.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const idx = store.categories.findIndex((c) => c.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Category not found' });
     const [removed] = store.categories.splice(idx, 1);
@@ -946,8 +1398,8 @@ async function startServer() {
   });
 
   // Breaking News CRUD + SSE Broadcast
-  app.post('/api/v1/admin/breaking', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.post('/api/v1/admin/breaking', requirePermission('breaking.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const { headlineEn, headlineHi, articleSlug, categorySlug, priority, expiresInHours } = req.body || {};
     if (typeof headlineEn !== 'string' || headlineEn.trim().length < 4) {
       return res.status(400).json({ error: 'Breaking headline is required.' });
@@ -970,7 +1422,7 @@ async function startServer() {
     res.status(201).json({ data: item });
   });
 
-  app.put('/api/v1/admin/breaking/:id', requireAdminAuth, (req, res) => {
+  app.put('/api/v1/admin/breaking/:id', requirePermission('breaking.manage'), (req, res) => {
     const item = store.breakingNews.find((b) => b.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Breaking item not found' });
     if (typeof req.body?.active === 'boolean') item.active = req.body.active;
@@ -979,7 +1431,7 @@ async function startServer() {
     res.json({ data: item });
   });
 
-  app.delete('/api/v1/admin/breaking/:id', requireAdminAuth, (req, res) => {
+  app.delete('/api/v1/admin/breaking/:id', requirePermission('breaking.manage'), (req, res) => {
     const idx = store.breakingNews.findIndex((b) => b.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Breaking item not found' });
     store.breakingNews.splice(idx, 1);
@@ -988,8 +1440,8 @@ async function startServer() {
   });
 
   // Live Blog CRUD + SSE Broadcast
-  app.post('/api/v1/admin/live', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.post('/api/v1/admin/live', requirePermission('live_blog.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const { titleEn, titleHi, summaryEn, summaryHi, categorySlug, featuredImage } = req.body || {};
     if (typeof titleEn !== 'string' || titleEn.trim().length < 4) {
       return res.status(400).json({ error: 'Live event title is required.' });
@@ -1015,7 +1467,7 @@ async function startServer() {
     res.status(201).json({ data: event });
   });
 
-  app.put('/api/v1/admin/live/:id', requireAdminAuth, (req, res) => {
+  app.put('/api/v1/admin/live/:id', requirePermission('live_blog.manage'), (req, res) => {
     const event = store.liveEvents.find((e) => e.id === req.params.id);
     if (!event) return res.status(404).json({ error: 'Live event not found' });
     if (req.body?.status === 'live' || req.body?.status === 'completed') {
@@ -1026,8 +1478,8 @@ async function startServer() {
     res.json({ data: event });
   });
 
-  app.post('/api/v1/admin/live/:id/updates', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.post('/api/v1/admin/live/:id/updates', requirePermission('live_blog.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const event = store.liveEvents.find((e) => e.id === req.params.id);
     if (!event) return res.status(404).json({ error: 'Live event not found' });
     const { headlineEn, headlineHi, bodyEn, bodyHi, isKeyUpdate, authorName } = req.body || {};
@@ -1054,8 +1506,8 @@ async function startServer() {
   });
 
   // Comments Moderation
-  app.patch('/api/v1/admin/comments/:id', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.patch('/api/v1/admin/comments/:id', requirePermission('comments.moderate'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const comment = store.comments.find((c) => c.id === req.params.id);
     if (!comment) return res.status(404).json({ error: 'Comment not found' });
     if (['approved', 'pending', 'rejected', 'reported'].includes(req.body?.status)) {
@@ -1065,7 +1517,7 @@ async function startServer() {
     res.json({ data: comment });
   });
 
-  app.delete('/api/v1/admin/comments/:id', requireAdminAuth, (req, res) => {
+  app.delete('/api/v1/admin/comments/:id', requirePermission('comments.moderate'), (req, res) => {
     const idx = store.comments.findIndex((c) => c.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Comment not found' });
     store.comments.splice(idx, 1);
@@ -1073,8 +1525,8 @@ async function startServer() {
   });
 
   // Videos & Galleries
-  app.post('/api/v1/admin/videos', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.post('/api/v1/admin/videos', requirePermission('videos.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const { titleEn, titleHi, descriptionEn, categorySlug, youtubeId, durationSeconds, isShort, thumbnailUrl } = req.body || {};
     if (typeof titleEn !== 'string' || titleEn.trim().length < 3) {
       return res.status(400).json({ error: 'Video title is required.' });
@@ -1100,7 +1552,7 @@ async function startServer() {
     res.status(201).json({ data: video });
   });
 
-  app.delete('/api/v1/admin/videos/:id', requireAdminAuth, (req, res) => {
+  app.delete('/api/v1/admin/videos/:id', requirePermission('videos.manage'), (req, res) => {
     const idx = store.videos.findIndex((v) => v.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Video not found' });
     store.videos.splice(idx, 1);
@@ -1108,8 +1560,8 @@ async function startServer() {
   });
 
   // Advertisements CRUD
-  app.post('/api/v1/admin/ads', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.post('/api/v1/admin/ads', requirePermission('ads.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const body = req.body || {};
     if (typeof body.name !== 'string' || body.name.trim().length < 2) {
       return res.status(400).json({ error: 'Ad unit name is required.' });
@@ -1138,7 +1590,7 @@ async function startServer() {
     res.status(201).json({ data: ad });
   });
 
-  app.put('/api/v1/admin/ads/:id', requireAdminAuth, (req, res) => {
+  app.put('/api/v1/admin/ads/:id', requirePermission('ads.manage'), (req, res) => {
     const ad = store.ads.find((a) => a.id === req.params.id);
     if (!ad) return res.status(404).json({ error: 'Ad not found' });
     if (typeof req.body?.active === 'boolean') ad.active = req.body.active;
@@ -1147,7 +1599,7 @@ async function startServer() {
     res.json({ data: ad });
   });
 
-  app.delete('/api/v1/admin/ads/:id', requireAdminAuth, (req, res) => {
+  app.delete('/api/v1/admin/ads/:id', requirePermission('ads.manage'), (req, res) => {
     const idx = store.ads.findIndex((a) => a.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Ad not found' });
     store.ads.splice(idx, 1);
@@ -1155,7 +1607,7 @@ async function startServer() {
   });
 
   // Media Library
-  app.post('/api/v1/admin/media', requireAdminAuth, (req, res) => {
+  app.post('/api/v1/admin/media', requirePermission('media.manage'), (req, res) => {
     const { title, url, folder, altEn, captionEn, credit, mimeType } = req.body || {};
     const safeUrl = sanitizeSafeUrl(url);
     if (safeUrl === '#') {
@@ -1183,7 +1635,7 @@ async function startServer() {
   });
 
   // Redirects CRUD
-  app.post('/api/v1/admin/redirects', requireAdminAuth, (req, res) => {
+  app.post('/api/v1/admin/redirects', requirePermission('seo.manage'), (req, res) => {
     const { fromPath, toPath, statusCode } = req.body || {};
     if (typeof fromPath !== 'string' || !fromPath.startsWith('/') || typeof toPath !== 'string' || !toPath.startsWith('/')) {
       return res.status(400).json({ error: 'Both fromPath and toPath must start with /' });
@@ -1199,7 +1651,7 @@ async function startServer() {
     res.status(201).json({ data: rule });
   });
 
-  app.delete('/api/v1/admin/redirects/:id', requireAdminAuth, (req, res) => {
+  app.delete('/api/v1/admin/redirects/:id', requirePermission('seo.manage'), (req, res) => {
     const idx = store.redirects.findIndex((r) => r.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Redirect not found' });
     store.redirects.splice(idx, 1);
@@ -1207,27 +1659,33 @@ async function startServer() {
   });
 
   // Site Settings & Homepage Builder
-  app.put('/api/v1/admin/settings', requireAdminAuth, (req, res) => {
-    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+  app.put('/api/v1/admin/settings', requirePermission('settings.manage', 'homepage.manage'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
+    const actor = session.email;
+    const canEditSettings = session.permissions.includes('settings.manage');
+    const canEditHomepage = session.permissions.includes('homepage.manage');
     const body = req.body || {};
-    if (typeof body.brandNameEn === 'string' && body.brandNameEn.trim()) {
-      store.settings.brandNameEn = body.brandNameEn.trim().slice(0, 80);
+
+    if (canEditSettings) {
+      if (typeof body.brandNameEn === 'string' && body.brandNameEn.trim()) {
+        store.settings.brandNameEn = body.brandNameEn.trim().slice(0, 80);
+      }
+      if (typeof body.brandNameHi === 'string' && body.brandNameHi.trim()) {
+        store.settings.brandNameHi = body.brandNameHi.trim().slice(0, 80);
+      }
+      if (typeof body.taglineEn === 'string') store.settings.taglineEn = body.taglineEn.trim().slice(0, 160);
+      if (typeof body.taglineHi === 'string') store.settings.taglineHi = body.taglineHi.trim().slice(0, 160);
+      if (typeof body.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.accentColor)) {
+        store.settings.accentColor = body.accentColor;
+      }
+      if (typeof body.liveTvActive === 'boolean') store.settings.liveTvActive = body.liveTvActive;
+      if (typeof body.liveTvTitleEn === 'string') store.settings.liveTvTitleEn = body.liveTvTitleEn.slice(0, 200);
+      if (typeof body.liveTvTitleHi === 'string') store.settings.liveTvTitleHi = body.liveTvTitleHi.slice(0, 200);
+      if (typeof body.liveTvStreamUrl === 'string' && sanitizeSafeUrl(body.liveTvStreamUrl) !== '#') {
+        store.settings.liveTvStreamUrl = sanitizeSafeUrl(body.liveTvStreamUrl);
+      }
     }
-    if (typeof body.brandNameHi === 'string' && body.brandNameHi.trim()) {
-      store.settings.brandNameHi = body.brandNameHi.trim().slice(0, 80);
-    }
-    if (typeof body.taglineEn === 'string') store.settings.taglineEn = body.taglineEn.trim().slice(0, 160);
-    if (typeof body.taglineHi === 'string') store.settings.taglineHi = body.taglineHi.trim().slice(0, 160);
-    if (typeof body.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.accentColor)) {
-      store.settings.accentColor = body.accentColor;
-    }
-    if (typeof body.liveTvActive === 'boolean') store.settings.liveTvActive = body.liveTvActive;
-    if (typeof body.liveTvTitleEn === 'string') store.settings.liveTvTitleEn = body.liveTvTitleEn.slice(0, 200);
-    if (typeof body.liveTvTitleHi === 'string') store.settings.liveTvTitleHi = body.liveTvTitleHi.slice(0, 200);
-    if (typeof body.liveTvStreamUrl === 'string' && sanitizeSafeUrl(body.liveTvStreamUrl) !== '#') {
-      store.settings.liveTvStreamUrl = sanitizeSafeUrl(body.liveTvStreamUrl);
-    }
-    if (Array.isArray(body.homepageSections)) {
+    if (canEditHomepage && Array.isArray(body.homepageSections)) {
       store.settings.homepageSections = body.homepageSections.slice(0, 20);
     }
     store.settings.updatedAt = new Date().toISOString();

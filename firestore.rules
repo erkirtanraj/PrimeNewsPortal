@@ -267,11 +267,39 @@ service cloud.firestore {
         && isNonEmptyString(data.createdAt, 64);
     }
 
+    function isValidStaffAccess(data) {
+      return data.keys().hasAll(['name', 'email', 'accessLevel', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'email', 'deskTitle', 'accessLevel',
+          'grantedPermissions', 'revokedPermissions', 'allowedCategories',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.name, 100)
+        && isNonEmptyString(data.email, 200)
+        && isOptionalString(data, 'deskTitle', 100)
+        && data.accessLevel in ['super_admin', 'managing_editor', 'desk_editor', 'reporter', 'moderator', 'ad_manager', 'custom']
+        && (!('grantedPermissions' in data) || isBoundedStringList(data.grantedPermissions, 20))
+        && (!('revokedPermissions' in data) || isBoundedStringList(data.revokedPermissions, 20))
+        && (!('allowedCategories' in data) || isBoundedStringList(data.allowedCategories, 30))
+        && data.status in ['active', 'suspended']
+        && isNonEmptyString(data.createdAt, 64)
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
     // --- Collection Rules ---
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isAdmin();
       allow list: if isAdmin();
       allow create, update, delete: if isValidId(adminId) && isAdmin();
+    }
+
+    match /staff_access/{staffId} {
+      allow get: if isValidId(staffId) && (isAdmin() || (isVerified() && existing().email == request.auth.token.email));
+      allow list: if isAdmin();
+      allow create: if isValidId(staffId) && isValidStaffAccess(incoming()) && isAdmin();
+      allow update: if isValidId(staffId) && isValidStaffAccess(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(staffId) && isAdmin();
     }
 
     match /articles/{articleId} {
