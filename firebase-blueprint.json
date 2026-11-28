@@ -202,20 +202,206 @@
     },
     "Advertisement": {
       "title": "Advertisement",
-      "description": "Configurable ad placement unit managed in the CMS.",
+      "description": "Full AMS advertisement record with responsive creatives, scheduling, contextual targeting, approval status, and real event counters.",
       "type": "object",
       "properties": {
         "name": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "placement": { "type": "string", "enum": ["header", "sidebar", "in_article", "homepage", "video", "footer", "mobile_sticky"] },
-        "provider": { "type": "string", "enum": ["adsense", "gam", "direct"] },
+        "campaignId": { "type": "string", "maxLength": 80 },
+        "campaignName": { "type": "string", "maxLength": 120 },
+        "advertiserId": { "type": "string", "maxLength": 80 },
+        "advertiserName": { "type": "string", "maxLength": 120 },
+        "advertiserContact": { "type": "string", "maxLength": 160 },
+        "placement": { "type": "string", "maxLength": 60 },
+        "provider": { "type": "string", "enum": ["adsense", "gam", "admob_web", "direct", "sponsored_article", "house", "affiliate"] },
+        "format": { "type": "string", "enum": ["banner", "native", "video_preroll", "video_midroll", "sponsored_article", "affiliate", "house"] },
+        "creativeType": { "type": "string", "enum": ["text", "image", "code"] },
+        "bannerSize": { "type": "string", "enum": ["970x250", "728x90", "336x280", "300x250", "320x100", "320x50", "fluid"] },
+        "desktopImageUrl": { "type": "string", "maxLength": 1500000 },
+        "mobileImageUrl": { "type": "string", "maxLength": 1500000 },
+        "imageUrl": { "type": "string", "maxLength": 1500000 },
+        "imageAlt": { "type": "string", "maxLength": 180 },
+        "adCode": { "type": "string", "maxLength": 16000 },
+        "codeHeight": { "type": "number" },
+        "adsenseSlotId": { "type": "string", "maxLength": 40 },
+        "gamAdUnitPath": { "type": "string", "maxLength": 140 },
         "headlineEn": { "type": "string", "maxLength": 180 },
         "headlineHi": { "type": "string", "maxLength": 180 },
+        "bodyEn": { "type": "string", "maxLength": 300 },
+        "bodyHi": { "type": "string", "maxLength": 300 },
+        "ctaEn": { "type": "string", "maxLength": 40 },
+        "ctaHi": { "type": "string", "maxLength": 40 },
         "targetUrl": { "type": "string", "maxLength": 500 },
+        "slotCode": { "type": "string", "maxLength": 40 },
+        "startsAt": { "type": "string", "format": "date-time" },
+        "endsAt": { "type": "string", "format": "date-time" },
+        "budgetInr": { "type": "number" },
+        "pricingModel": { "type": "string", "enum": ["cpm", "cpc", "flat_rate", "network"] },
+        "rateInr": { "type": "number" },
+        "targetLanguage": { "type": "string", "enum": ["both", "en", "hi"] },
+        "targetCategories": { "type": "array" },
+        "targetDevices": { "type": "array" },
+        "priority": { "type": "number" },
+        "frequencyCapPerSession": { "type": "number" },
+        "maxImpressions": { "type": "number" },
+        "maxClicks": { "type": "number" },
         "active": { "type": "boolean" },
+        "campaignStatus": { "type": "string", "enum": ["draft", "pending_approval", "scheduled", "active", "paused", "expired", "archived", "rejected"] },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 200 },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
         "impressions": { "type": "number" },
-        "clicks": { "type": "number" }
+        "clicks": { "type": "number" },
+        "validImpressions": { "type": "number" },
+        "validClicks": { "type": "number" },
+        "filteredBotEvents": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "placement", "provider", "active", "impressions", "clicks"]
+    },
+    "Advertiser": {
+      "title": "Advertiser",
+      "description": "Direct advertiser business profile isolated strictly to owner and admin.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "companyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "contactName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "website": { "type": "string", "maxLength": 500 },
+        "gstNumber": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["active", "pending", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "companyName", "contactName", "email", "status", "createdAt", "updatedAt"]
+    },
+    "AdCampaign": {
+      "title": "AdCampaign",
+      "description": "Direct advertiser campaign request governed by mandatory admin approval.",
+      "type": "object",
+      "properties": {
+        "advertiserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "campaignName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "placement": { "type": "string", "maxLength": 60 },
+        "format": { "type": "string", "enum": ["banner", "native", "video_preroll", "video_midroll", "sponsored_article", "affiliate", "house"] },
+        "targetUrl": { "type": "string", "maxLength": 500 },
+        "budgetInr": { "type": "number" },
+        "pricingModel": { "type": "string", "enum": ["cpm", "cpc", "flat_rate", "network"] },
+        "rateInr": { "type": "number" },
+        "startsAt": { "type": "string", "format": "date-time" },
+        "endsAt": { "type": "string", "format": "date-time" },
+        "campaignStatus": { "type": "string", "enum": ["draft", "pending_approval", "scheduled", "active", "paused", "expired", "archived", "rejected"] },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["advertiserId", "ownerUid", "campaignName", "placement", "budgetInr", "pricingModel", "campaignStatus", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "AdPlacement": {
+      "title": "AdPlacement",
+      "description": "Centralized placement configuration entry across homepage, article, category, video, search, and mobile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "group": { "type": "string", "enum": ["homepage", "article", "category", "video", "search", "mobile"] },
+        "labelEn": { "type": "string", "maxLength": 100 },
+        "labelHi": { "type": "string", "maxLength": 100 },
+        "desktopSize": { "type": "string", "maxLength": 20 },
+        "mobileSize": { "type": "string", "maxLength": 20 },
+        "defaultProviderMode": { "type": "string", "enum": ["direct_first", "adsense", "gam"] },
+        "adsenseSlotId": { "type": "string", "maxLength": 40 },
+        "gamAdUnitPath": { "type": "string", "maxLength": 140 },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "group", "labelEn", "defaultProviderMode", "enabled"]
+    },
+    "AdEvent": {
+      "title": "AdEvent",
+      "description": "Immutable impression or click analytics event recorded strictly without raw PII.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["impression", "click"] },
+        "adId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "campaignId": { "type": "string", "maxLength": 128 },
+        "advertiserId": { "type": "string", "maxLength": 128 },
+        "placementId": { "type": "string", "maxLength": 60 },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "deviceCategory": { "type": "string", "enum": ["desktop", "tablet", "mobile"] },
+        "pageContext": { "type": "string", "maxLength": 140 },
+        "categorySlug": { "type": "string", "maxLength": 60 },
+        "language": { "type": "string", "enum": ["en", "hi"] },
+        "referrerCategory": { "type": "string", "enum": ["direct", "internal", "search", "social", "external"] },
+        "sessionHash": { "type": "string", "maxLength": 64 },
+        "valid": { "type": "boolean" }
+      },
+      "required": ["type", "adId", "placementId", "timestamp", "deviceCategory", "language", "sessionHash", "valid"]
+    },
+    "AdReport": {
+      "title": "AdReport",
+      "description": "Aggregated campaign performance report snapshot scoped to advertiser owner or admin.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "advertiserId": { "type": "string", "maxLength": 128 },
+        "periodStart": { "type": "string", "format": "date-time" },
+        "periodEnd": { "type": "string", "format": "date-time" },
+        "impressions": { "type": "number" },
+        "clicks": { "type": "number" },
+        "ctr": { "type": "number" },
+        "estimatedRevenueInr": { "type": "number" },
+        "generatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["advertiserId", "periodStart", "periodEnd", "impressions", "clicks", "ctr", "estimatedRevenueInr", "generatedAt"]
+    },
+    "AdInvoice": {
+      "title": "AdInvoice",
+      "description": "Direct advertiser GST invoice isolated strictly to owner and admin.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "advertiserId": { "type": "string", "maxLength": 128 },
+        "advertiserName": { "type": "string", "maxLength": 120 },
+        "adId": { "type": "string", "maxLength": 128 },
+        "campaignName": { "type": "string", "maxLength": 120 },
+        "pricingModel": { "type": "string", "enum": ["cpm", "cpc", "flat_rate", "network"] },
+        "subtotalInr": { "type": "number" },
+        "gstInr": { "type": "number" },
+        "totalInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "issued", "paid", "void"] },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "dueDate": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invoiceNumber", "advertiserId", "adId", "subtotalInr", "gstInr", "totalInr", "status", "issuedAt", "dueDate"]
+    },
+    "AdSettings": {
+      "title": "AdSettings",
+      "description": "Non-secret runtime settings for AdSense, Google Ad Manager, AdMob Web, and Consent Management.",
+      "type": "object",
+      "properties": {
+        "adsenseEnabled": { "type": "boolean" },
+        "adsensePublisherId": { "type": "string", "maxLength": 40 },
+        "adsenseAutoAds": { "type": "boolean" },
+        "gamEnabled": { "type": "boolean" },
+        "gamNetworkCode": { "type": "string", "maxLength": 80 },
+        "gamSingleRequest": { "type": "boolean" },
+        "gamLazyLoad": { "type": "boolean" },
+        "admobWebEnabled": { "type": "boolean" },
+        "admobAppId": { "type": "string", "maxLength": 80 },
+        "consentRequired": { "type": "boolean" },
+        "defaultNonPersonalizedAds": { "type": "boolean" },
+        "dataRetentionDays": { "type": "number" },
+        "allowDirectAdvertiserSignup": { "type": "boolean" },
+        "disclosureTextEn": { "type": "string", "maxLength": 80 },
+        "disclosureTextHi": { "type": "string", "maxLength": 80 },
+        "privacyPolicyUrl": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adsenseEnabled", "gamEnabled", "consentRequired", "dataRetentionDays", "updatedAt"]
     },
     "SiteSettings": {
       "title": "SiteSettings",
@@ -311,7 +497,35 @@
     },
     "/advertisements/{adId}": {
       "schema": { "$ref": "#/entities/Advertisement" },
-      "description": "Configurable ad slots; public read of active slots, admin write."
+      "description": "AMS advertisement units; public read of active & approved units only, admin-only writes."
+    },
+    "/advertisers/{advertiserId}": {
+      "schema": { "$ref": "#/entities/Advertiser" },
+      "description": "Direct advertiser business accounts; PII isolated strictly to owner and admin."
+    },
+    "/ad_campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/AdCampaign" },
+      "description": "Direct advertiser campaign requests; owner create pending-only, admin approval required."
+    },
+    "/ad_placements/{placementId}": {
+      "schema": { "$ref": "#/entities/AdPlacement" },
+      "description": "Centralized ad placement registry; public read, admin-only writes."
+    },
+    "/ad_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AdEvent" },
+      "description": "Immutable ad impression/click analytics events; admin read, append-only validated create."
+    },
+    "/ad_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AdReport" },
+      "description": "Performance reports scoped strictly to owner advertiser or admin; admin-only writes."
+    },
+    "/ad_invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/AdInvoice" },
+      "description": "Direct advertiser GST invoices scoped strictly to owner advertiser or admin; admin-only writes."
+    },
+    "/ad_settings/{docId}": {
+      "schema": { "$ref": "#/entities/AdSettings" },
+      "description": "Non-secret runtime AdSense/GAM/consent settings; public read, admin-only writes."
     },
     "/site_settings/{docId}": {
       "schema": { "$ref": "#/entities/SiteSettings" },

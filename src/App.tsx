@@ -12,6 +12,7 @@ import { SearchPage } from './pages/SearchPage';
 import { AccountPage } from './pages/AccountPage';
 import { InstitutionalPage } from './pages/InstitutionalPage';
 import { AdminDashboard } from './pages/AdminDashboard';
+import { AdvertisePage } from './pages/AdvertisePage';
 
 export default function App() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
               <Route path="/search" element={<SearchPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route path="/page/:slug" element={<InstitutionalPage />} />
+              <Route path="/advertise" element={<AdvertisePage />} />
               <Route path="/admin" element={<AdminDashboard />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

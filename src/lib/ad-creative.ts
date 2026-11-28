@@ -1,4 +1,5 @@
 import type { AdCreativeType, AdPlacement } from '../types/news';
+import { getPlacementConfig } from './ad-placements';
 
 export const ALLOWED_AD_CREATIVE_TYPES: readonly AdCreativeType[] = ['text', 'image', 'code'];
 
@@ -59,17 +60,26 @@ export function normalizeAdCode(code: unknown): string {
 }
 
 export function defaultAdCodeHeight(placement: AdPlacement): number {
+  const cfg = getPlacementConfig(placement);
+  if (cfg && cfg.reservedHeightDesktop > 0) {
+    return Math.max(60, Math.min(600, cfg.reservedHeightDesktop));
+  }
   switch (placement) {
     case 'header':
     case 'footer':
+    case 'home_header_banner':
+    case 'home_below_breaking':
+    case 'home_bottom_banner':
       return 100;
     case 'mobile_sticky':
-      return 80;
+    case 'mobile_bottom_sticky':
+      return 64;
     case 'sidebar':
+    case 'home_sidebar':
+    case 'article_sidebar':
+    case 'category_sidebar':
+    case 'video_sidebar':
       return 260;
-    case 'homepage':
-    case 'in_article':
-    case 'video':
     default:
       return 160;
   }
@@ -92,10 +102,12 @@ export function validateAdCreativeInput(input: {
   creativeType: AdCreativeType;
   headlineEn?: string;
   imageUrl?: string;
+  desktopImageUrl?: string;
+  mobileImageUrl?: string;
   adCode?: string;
 }): AdValidationResult {
   if (input.creativeType === 'image') {
-    const safeImg = sanitizeAdImageUrl(input.imageUrl);
+    const safeImg = sanitizeAdImageUrl(input.desktopImageUrl || input.imageUrl || input.mobileImageUrl);
     if (!safeImg) {
       return {
         valid: false,

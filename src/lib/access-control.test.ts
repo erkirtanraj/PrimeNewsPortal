@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   canAccessAdminTab,
   canAccessCategoryDesk,
+  hasAdPermission,
   hasEffectivePermission,
   resolveEffectivePermissions,
   sanitizePermissionList,
@@ -122,4 +123,21 @@ test('validateUserAccessMutation blocks unauthorized actors, self-lockout, and r
     allUsers
   );
   assert.equal(validEdit.allowed, true);
+});
+
+test('hasAdPermission enforces granular AMS permissions and supports legacy ads.manage wildcard', () => {
+  assert.equal(hasAdPermission(['ads.view', 'ads.analytics'], 'ads.view'), true);
+  assert.equal(hasAdPermission(['ads.view', 'ads.analytics'], 'ads.analytics'), true);
+  assert.equal(hasAdPermission(['ads.view', 'ads.analytics'], 'ads.approve'), false);
+  assert.equal(hasAdPermission(['ads.view', 'ads.analytics'], 'ads.billing'), false);
+  assert.equal(hasAdPermission(['ads.view', 'ads.analytics'], 'ads.settings'), false);
+
+  // Legacy ads.manage wildcard grants full AMS capabilities
+  assert.equal(hasAdPermission(['ads.manage'], 'ads.approve'), true);
+  assert.equal(hasAdPermission(['ads.manage'], 'ads.publish'), true);
+  assert.equal(hasAdPermission(['ads.manage'], 'ads.settings'), true);
+
+  // Users with any granular ads.* permission can open the Ads tab
+  assert.equal(canAccessAdminTab(['ads.view'], 'ads'), true);
+  assert.equal(canAccessAdminTab(['ads.billing'], 'ads'), true);
 });

@@ -114,8 +114,14 @@ export function HomePage() {
         </div>
       )}
 
-      {/* Configurable Header Leaderboard Ad */}
-      <AdSlot placement="header" />
+      {/* Configurable Homepage Header Leaderboard & Below Breaking Ads (desktop/tablet) vs Mobile Top Banner */}
+      <div className="hidden md:block space-y-3">
+        <AdSlot placement="home_header_banner" />
+        <AdSlot placement="home_below_breaking" />
+      </div>
+      <div className="md:hidden">
+        <AdSlot placement="mobile_top_banner" />
+      </div>
 
       {/* Render CMS-configured Homepage Sections in exact Admin order */}
       {sortedSections.map((section) => {
@@ -236,6 +242,9 @@ export function HomePage() {
                   ))}
                 </div>
               </div>
+
+              {/* Homepage Top Banner */}
+              <AdSlot placement="home_top_banner" className="mt-4" />
             </section>
           );
         }
@@ -397,6 +406,12 @@ export function HomePage() {
                   ))}
                 </div>
               )}
+
+              {/* Between News Sections & Mobile In-Feed */}
+              <AdSlot placement="home_between_sections" className="mt-4" />
+              <div className="md:hidden">
+                <AdSlot placement="mobile_in_feed" />
+              </div>
             </section>
           );
         }
@@ -615,7 +630,7 @@ export function HomePage() {
 
               {/* Right Sidebar: Editor's Picks + Sidebar Ad */}
               <aside className="lg:col-span-4 space-y-8">
-                <AdSlot placement="sidebar" />
+                <AdSlot placement="home_sidebar" />
                 <div className="border-t border-neutral-200 dark:border-neutral-800 pt-6 space-y-4">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                     {lang === 'hi' ? 'संपादक की पसंद व विचार' : 'Opinion & Editor’s Picks'}
@@ -643,6 +658,9 @@ export function HomePage() {
 
         return null;
       })}
+
+      {/* Homepage Bottom Banner */}
+      <AdSlot placement="home_bottom_banner" />
     </div>
   );
 }

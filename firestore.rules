@@ -61,6 +61,7 @@ service cloud.firestore {
           'categorySlug', 'subcategorySlug', 'tags', 'authorName', 'authorRole',
           'featuredImage', 'imageAlt', 'imageCaption', 'imageCredit', 'status', 'language',
           'isBreaking', 'isFeatured', 'isTrending', 'isEditorsPick', 'isSponsored',
+          'sponsorName', 'sponsorLogoUrl', 'sponsorUrl', 'sponsorDisclaimerEn', 'sponsorDisclaimerHi', 'sponsorCampaignId',
           'commentsEnabled', 'homepagePriority', 'views', 'readTimeMinutes',
           'seoTitle', 'seoDescription', 'focusKeyword', 'publishedAt', 'scheduledAt',
           'createdAt', 'updatedAt'
@@ -88,6 +89,12 @@ service cloud.firestore {
         && (!('isTrending' in data) || data.isTrending is bool)
         && (!('isEditorsPick' in data) || data.isEditorsPick is bool)
         && (!('isSponsored' in data) || data.isSponsored is bool)
+        && isOptionalString(data, 'sponsorName', 120)
+        && isOptionalString(data, 'sponsorLogoUrl', 500)
+        && isOptionalString(data, 'sponsorUrl', 500)
+        && isOptionalString(data, 'sponsorDisclaimerEn', 320)
+        && isOptionalString(data, 'sponsorDisclaimerHi', 320)
+        && isOptionalString(data, 'sponsorCampaignId', 80)
         && (!('commentsEnabled' in data) || data.commentsEnabled is bool)
         && (!('homepagePriority' in data) || (data.homepagePriority is number && data.homepagePriority >= 0 && data.homepagePriority <= 1000))
         && (!('views' in data) || (data.views is number && data.views >= 0))
@@ -232,18 +239,231 @@ service cloud.firestore {
         && isNonEmptyString(data.savedAt, 64);
     }
 
+    // --- AMS Entity Validators ---
     function isValidAdvertisement(data) {
       return data.keys().hasAll(['name', 'placement', 'provider', 'active', 'impressions', 'clicks'])
-        && data.keys().hasOnly(['name', 'placement', 'provider', 'headlineEn', 'headlineHi', 'targetUrl', 'active', 'impressions', 'clicks'])
+        && data.keys().hasOnly([
+          'name', 'campaignId', 'campaignName', 'advertiserId', 'advertiserName', 'advertiserContact',
+          'placement', 'provider', 'format', 'creativeType', 'bannerSize',
+          'desktopImageUrl', 'mobileImageUrl', 'imageUrl', 'imageAlt', 'adCode', 'codeHeight',
+          'adsenseSlotId', 'gamAdUnitPath', 'videoUrl', 'videoSkipSeconds',
+          'headlineEn', 'headlineHi', 'bodyEn', 'bodyHi', 'ctaEn', 'ctaHi', 'targetUrl', 'slotCode',
+          'startsAt', 'endsAt', 'budgetInr', 'pricingModel', 'rateInr',
+          'targetLanguage', 'targetCategories', 'targetDevices', 'priority',
+          'frequencyCapPerSession', 'maxImpressions', 'maxClicks',
+          'active', 'campaignStatus', 'approvalStatus', 'approvedBy', 'approvedAt', 'rejectionReason',
+          'impressions', 'clicks', 'validImpressions', 'validClicks', 'filteredBotEvents',
+          'createdAt', 'updatedAt'
+        ])
         && isNonEmptyString(data.name, 120)
-        && data.placement in ['header', 'sidebar', 'in_article', 'homepage', 'video', 'footer', 'mobile_sticky']
-        && data.provider in ['adsense', 'gam', 'direct']
+        && isNonEmptyString(data.placement, 60)
+        && data.provider in ['adsense', 'gam', 'admob_web', 'direct', 'sponsored_article', 'house', 'affiliate']
+        && (!('format' in data) || data.format in ['banner', 'native', 'video_preroll', 'video_midroll', 'sponsored_article', 'affiliate', 'house'])
+        && (!('creativeType' in data) || data.creativeType in ['text', 'image', 'code'])
+        && (!('bannerSize' in data) || data.bannerSize in ['970x250', '728x90', '336x280', '300x250', '320x100', '320x50', 'fluid'])
+        && (!('pricingModel' in data) || data.pricingModel in ['cpm', 'cpc', 'flat_rate', 'network'])
+        && (!('targetLanguage' in data) || data.targetLanguage in ['both', 'en', 'hi'])
+        && (!('targetCategories' in data) || isBoundedStringList(data.targetCategories, 20))
+        && (!('targetDevices' in data) || isBoundedStringList(data.targetDevices, 3))
+        && (!('campaignStatus' in data) || data.campaignStatus in ['draft', 'pending_approval', 'scheduled', 'active', 'paused', 'expired', 'archived', 'rejected'])
+        && (!('approvalStatus' in data) || data.approvalStatus in ['pending', 'approved', 'rejected'])
+        && isOptionalString(data, 'campaignId', 80)
+        && isOptionalString(data, 'campaignName', 120)
+        && isOptionalString(data, 'advertiserId', 80)
+        && isOptionalString(data, 'advertiserName', 120)
+        && isOptionalString(data, 'advertiserContact', 160)
+        && isOptionalString(data, 'desktopImageUrl', 1500000)
+        && isOptionalString(data, 'mobileImageUrl', 1500000)
+        && isOptionalString(data, 'imageUrl', 1500000)
+        && isOptionalString(data, 'imageAlt', 180)
+        && isOptionalString(data, 'adCode', 16000)
+        && isOptionalString(data, 'adsenseSlotId', 40)
+        && isOptionalString(data, 'gamAdUnitPath', 140)
+        && isOptionalString(data, 'videoUrl', 500)
         && isOptionalString(data, 'headlineEn', 180)
         && isOptionalString(data, 'headlineHi', 180)
+        && isOptionalString(data, 'bodyEn', 300)
+        && isOptionalString(data, 'bodyHi', 300)
+        && isOptionalString(data, 'ctaEn', 40)
+        && isOptionalString(data, 'ctaHi', 40)
         && isOptionalString(data, 'targetUrl', 500)
+        && isOptionalString(data, 'slotCode', 40)
+        && isOptionalString(data, 'startsAt', 64)
+        && isOptionalString(data, 'endsAt', 64)
+        && isOptionalString(data, 'approvedBy', 200)
+        && isOptionalString(data, 'approvedAt', 64)
+        && isOptionalString(data, 'rejectionReason', 300)
+        && isOptionalString(data, 'createdAt', 64)
+        && isOptionalString(data, 'updatedAt', 64)
         && data.active is bool
         && data.impressions is number && data.impressions >= 0
-        && data.clicks is number && data.clicks >= 0;
+        && data.clicks is number && data.clicks >= 0
+        && (!('validImpressions' in data) || (data.validImpressions is number && data.validImpressions >= 0))
+        && (!('validClicks' in data) || (data.validClicks is number && data.validClicks >= 0))
+        && (!('filteredBotEvents' in data) || (data.filteredBotEvents is number && data.filteredBotEvents >= 0))
+        && (!('budgetInr' in data) || (data.budgetInr is number && data.budgetInr >= 0))
+        && (!('rateInr' in data) || (data.rateInr is number && data.rateInr >= 0))
+        && (!('priority' in data) || (data.priority is number && data.priority >= 1 && data.priority <= 100))
+        && (!('codeHeight' in data) || (data.codeHeight is number && data.codeHeight >= 50 && data.codeHeight <= 600))
+        && (!('videoSkipSeconds' in data) || (data.videoSkipSeconds is number && data.videoSkipSeconds >= 3 && data.videoSkipSeconds <= 15))
+        && (!('frequencyCapPerSession' in data) || (data.frequencyCapPerSession is number && data.frequencyCapPerSession >= 0))
+        && (!('maxImpressions' in data) || (data.maxImpressions is number && data.maxImpressions >= 0))
+        && (!('maxClicks' in data) || (data.maxClicks is number && data.maxClicks >= 0));
+    }
+
+    function isValidAdvertiser(data) {
+      return data.keys().hasAll(['ownerUid', 'companyName', 'contactName', 'email', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'companyName', 'contactName', 'email', 'phone', 'website', 'gstNumber', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerUid)
+        && isNonEmptyString(data.companyName, 120)
+        && isNonEmptyString(data.contactName, 100)
+        && isNonEmptyString(data.email, 160)
+        && isOptionalString(data, 'phone', 30)
+        && isOptionalString(data, 'website', 500)
+        && isOptionalString(data, 'gstNumber', 20)
+        && data.status in ['active', 'pending', 'suspended']
+        && isNonEmptyString(data.createdAt, 64)
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
+    function isValidAdCampaign(data) {
+      return data.keys().hasAll(['advertiserId', 'ownerUid', 'campaignName', 'placement', 'budgetInr', 'pricingModel', 'campaignStatus', 'approvalStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'advertiserId', 'ownerUid', 'campaignName', 'placement', 'format', 'targetUrl',
+          'budgetInr', 'pricingModel', 'rateInr', 'startsAt', 'endsAt',
+          'campaignStatus', 'approvalStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.advertiserId)
+        && isValidId(data.ownerUid)
+        && isNonEmptyString(data.campaignName, 120)
+        && isNonEmptyString(data.placement, 60)
+        && (!('format' in data) || data.format in ['banner', 'native', 'video_preroll', 'video_midroll', 'sponsored_article', 'affiliate', 'house'])
+        && isOptionalString(data, 'targetUrl', 500)
+        && data.budgetInr is number && data.budgetInr >= 0
+        && data.pricingModel in ['cpm', 'cpc', 'flat_rate', 'network']
+        && (!('rateInr' in data) || (data.rateInr is number && data.rateInr >= 0))
+        && isOptionalString(data, 'startsAt', 64)
+        && isOptionalString(data, 'endsAt', 64)
+        && data.campaignStatus in ['draft', 'pending_approval', 'scheduled', 'active', 'paused', 'expired', 'archived', 'rejected']
+        && data.approvalStatus in ['pending', 'approved', 'rejected']
+        && isNonEmptyString(data.createdAt, 64)
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
+    function isValidAdPlacement(data) {
+      return data.keys().hasAll(['id', 'group', 'labelEn', 'defaultProviderMode', 'enabled'])
+        && data.keys().hasOnly([
+          'id', 'legacyAlias', 'group', 'labelEn', 'labelHi', 'description',
+          'desktopSize', 'tabletSize', 'mobileSize', 'reservedHeightDesktop', 'reservedHeightMobile',
+          'defaultProviderMode', 'adsenseSlotId', 'gamAdUnitPath', 'enabled'
+        ])
+        && isNonEmptyString(data.id, 60)
+        && isOptionalString(data, 'legacyAlias', 40)
+        && data.group in ['homepage', 'article', 'category', 'video', 'search', 'mobile']
+        && isNonEmptyString(data.labelEn, 100)
+        && isOptionalString(data, 'labelHi', 100)
+        && isOptionalString(data, 'description', 240)
+        && isOptionalString(data, 'desktopSize', 20)
+        && isOptionalString(data, 'tabletSize', 20)
+        && isOptionalString(data, 'mobileSize', 20)
+        && (!('reservedHeightDesktop' in data) || (data.reservedHeightDesktop is number && data.reservedHeightDesktop >= 0 && data.reservedHeightDesktop <= 600))
+        && (!('reservedHeightMobile' in data) || (data.reservedHeightMobile is number && data.reservedHeightMobile >= 0 && data.reservedHeightMobile <= 600))
+        && data.defaultProviderMode in ['direct_first', 'adsense', 'gam']
+        && isOptionalString(data, 'adsenseSlotId', 40)
+        && isOptionalString(data, 'gamAdUnitPath', 140)
+        && data.enabled is bool;
+    }
+
+    function isValidAdEvent(data) {
+      return data.keys().hasAll(['type', 'adId', 'placementId', 'timestamp', 'deviceCategory', 'language', 'sessionHash', 'valid'])
+        && data.keys().hasOnly([
+          'type', 'adId', 'campaignId', 'advertiserId', 'placementId', 'timestamp',
+          'deviceCategory', 'pageContext', 'categorySlug', 'language', 'referrerCategory',
+          'sessionHash', 'valid', 'filteredReason'
+        ])
+        && data.type in ['impression', 'click']
+        && isValidId(data.adId)
+        && isOptionalString(data, 'campaignId', 128)
+        && isOptionalString(data, 'advertiserId', 128)
+        && isNonEmptyString(data.placementId, 60)
+        && isNonEmptyString(data.timestamp, 64)
+        && data.deviceCategory in ['desktop', 'tablet', 'mobile']
+        && isOptionalString(data, 'pageContext', 140)
+        && isOptionalString(data, 'categorySlug', 60)
+        && data.language in ['en', 'hi']
+        && (!('referrerCategory' in data) || data.referrerCategory in ['direct', 'internal', 'search', 'social', 'external'])
+        && isNonEmptyString(data.sessionHash, 64)
+        && data.valid is bool
+        && (!('filteredReason' in data) || data.filteredReason in ['duplicate', 'bot', 'rate_limited', 'fraud_click_burst']);
+    }
+
+    function isValidAdReport(data) {
+      return data.keys().hasAll(['advertiserId', 'periodStart', 'periodEnd', 'impressions', 'clicks', 'ctr', 'estimatedRevenueInr', 'generatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'advertiserId', 'periodStart', 'periodEnd', 'impressions', 'clicks', 'ctr', 'estimatedRevenueInr', 'generatedAt'])
+        && isOptionalString(data, 'ownerUid', 128)
+        && isValidId(data.advertiserId)
+        && isNonEmptyString(data.periodStart, 64)
+        && isNonEmptyString(data.periodEnd, 64)
+        && data.impressions is number && data.impressions >= 0
+        && data.clicks is number && data.clicks >= 0
+        && data.ctr is number && data.ctr >= 0 && data.ctr <= 100
+        && data.estimatedRevenueInr is number && data.estimatedRevenueInr >= 0
+        && isNonEmptyString(data.generatedAt, 64);
+    }
+
+    function isValidAdInvoice(data) {
+      return data.keys().hasAll(['invoiceNumber', 'advertiserId', 'adId', 'subtotalInr', 'gstInr', 'totalInr', 'status', 'issuedAt', 'dueDate'])
+        && data.keys().hasOnly([
+          'ownerUid', 'invoiceNumber', 'advertiserId', 'advertiserName', 'adId', 'campaignName',
+          'pricingModel', 'rateInr', 'budgetInr', 'billableImpressions', 'billableClicks',
+          'subtotalInr', 'gstInr', 'totalInr', 'status', 'issuedAt', 'dueDate', 'paidAt'
+        ])
+        && isOptionalString(data, 'ownerUid', 128)
+        && isNonEmptyString(data.invoiceNumber, 40)
+        && isValidId(data.advertiserId)
+        && isOptionalString(data, 'advertiserName', 120)
+        && isValidId(data.adId)
+        && isOptionalString(data, 'campaignName', 120)
+        && (!('pricingModel' in data) || data.pricingModel in ['cpm', 'cpc', 'flat_rate', 'network'])
+        && (!('rateInr' in data) || (data.rateInr is number && data.rateInr >= 0))
+        && (!('budgetInr' in data) || (data.budgetInr is number && data.budgetInr >= 0))
+        && (!('billableImpressions' in data) || (data.billableImpressions is number && data.billableImpressions >= 0))
+        && (!('billableClicks' in data) || (data.billableClicks is number && data.billableClicks >= 0))
+        && data.subtotalInr is number && data.subtotalInr >= 0
+        && data.gstInr is number && data.gstInr >= 0
+        && data.totalInr is number && data.totalInr >= 0
+        && data.status in ['draft', 'issued', 'paid', 'void']
+        && isNonEmptyString(data.issuedAt, 64)
+        && isNonEmptyString(data.dueDate, 64)
+        && isOptionalString(data, 'paidAt', 64);
+    }
+
+    function isValidAdSettings(data) {
+      return data.keys().hasAll(['adsenseEnabled', 'gamEnabled', 'consentRequired', 'dataRetentionDays', 'updatedAt'])
+        && data.keys().hasOnly([
+          'adsenseEnabled', 'adsensePublisherId', 'adsenseAutoAds',
+          'gamEnabled', 'gamNetworkCode', 'gamSingleRequest', 'gamLazyLoad',
+          'admobWebEnabled', 'admobAppId', 'consentRequired', 'defaultNonPersonalizedAds',
+          'dataRetentionDays', 'allowDirectAdvertiserSignup',
+          'disclosureTextEn', 'disclosureTextHi', 'privacyPolicyUrl', 'updatedAt'
+        ])
+        && data.adsenseEnabled is bool
+        && isOptionalString(data, 'adsensePublisherId', 40)
+        && (!('adsenseAutoAds' in data) || data.adsenseAutoAds is bool)
+        && data.gamEnabled is bool
+        && isOptionalString(data, 'gamNetworkCode', 80)
+        && (!('gamSingleRequest' in data) || data.gamSingleRequest is bool)
+        && (!('gamLazyLoad' in data) || data.gamLazyLoad is bool)
+        && (!('admobWebEnabled' in data) || data.admobWebEnabled is bool)
+        && isOptionalString(data, 'admobAppId', 80)
+        && data.consentRequired is bool
+        && (!('defaultNonPersonalizedAds' in data) || data.defaultNonPersonalizedAds is bool)
+        && data.dataRetentionDays is number && data.dataRetentionDays >= 7 && data.dataRetentionDays <= 365
+        && (!('allowDirectAdvertiserSignup' in data) || data.allowDirectAdvertiserSignup is bool)
+        && isOptionalString(data, 'disclosureTextEn', 80)
+        && isOptionalString(data, 'disclosureTextHi', 80)
+        && isOptionalString(data, 'privacyPolicyUrl', 500)
+        && isNonEmptyString(data.updatedAt, 64);
     }
 
     function isValidSiteSettings(data) {
@@ -281,8 +501,8 @@ service cloud.firestore {
         && isNonEmptyString(data.email, 200)
         && isOptionalString(data, 'deskTitle', 100)
         && data.accessLevel in ['super_admin', 'managing_editor', 'desk_editor', 'reporter', 'moderator', 'ad_manager', 'custom']
-        && (!('grantedPermissions' in data) || isBoundedStringList(data.grantedPermissions, 20))
-        && (!('revokedPermissions' in data) || isBoundedStringList(data.revokedPermissions, 20))
+        && (!('grantedPermissions' in data) || isBoundedStringList(data.grantedPermissions, 30))
+        && (!('revokedPermissions' in data) || isBoundedStringList(data.revokedPermissions, 30))
         && (!('allowedCategories' in data) || isBoundedStringList(data.allowedCategories, 30))
         && data.status in ['active', 'suspended']
         && isNonEmptyString(data.createdAt, 64)
@@ -413,11 +633,95 @@ service cloud.firestore {
       }
     }
 
+    // --- AMS Collections (Strict RBAC, Advertiser Isolation & Immutable Events) ---
     match /advertisements/{adId} {
-      allow get: if isValidId(adId) && (existing().active == true || isAdmin());
-      allow list: if resource.data.active == true || isAdmin();
+      allow get: if isValidId(adId) && ((existing().active == true && (!('approvalStatus' in existing()) || existing().approvalStatus == 'approved')) || isAdmin());
+      allow list: if (resource.data.active == true && (!('approvalStatus' in resource.data) || resource.data.approvalStatus == 'approved')) || isAdmin();
       allow create, update: if isValidId(adId) && isValidAdvertisement(incoming()) && isAdmin();
       allow delete: if isValidId(adId) && isAdmin();
+    }
+
+    match /advertisers/{advertiserId} {
+      allow get: if isValidId(advertiserId) && (isAdmin() || (isVerified() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(advertiserId) && isValidAdvertiser(incoming()) && (
+        isAdmin() ||
+        (isVerified() && incoming().ownerUid == request.auth.uid && incoming().status == 'active')
+      );
+      allow update: if isValidId(advertiserId) && isValidAdvertiser(incoming()) && (
+        isAdmin() ||
+        (
+          isVerified()
+          && existing().ownerUid == request.auth.uid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().status == existing().status
+          && incoming().createdAt == existing().createdAt
+        )
+      );
+      allow delete: if isValidId(advertiserId) && isAdmin();
+    }
+
+    match /ad_campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && (isAdmin() || (isVerified() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(campaignId) && isValidAdCampaign(incoming()) && (
+        isAdmin() ||
+        (
+          isVerified()
+          && incoming().ownerUid == request.auth.uid
+          && incoming().approvalStatus == 'pending'
+          && incoming().campaignStatus == 'pending_approval'
+        )
+      );
+      allow update: if isValidId(campaignId) && isValidAdCampaign(incoming()) && (
+        isAdmin() ||
+        (
+          isVerified()
+          && existing().ownerUid == request.auth.uid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().advertiserId == existing().advertiserId
+          && incoming().createdAt == existing().createdAt
+          && incoming().approvalStatus == 'pending'
+          && incoming().campaignStatus in ['pending_approval', 'paused']
+        )
+      );
+      allow delete: if isValidId(campaignId) && isAdmin();
+    }
+
+    match /ad_placements/{placementId} {
+      allow get: if isValidId(placementId);
+      allow list: if resource.data.enabled == true || isAdmin();
+      allow create, update: if isValidId(placementId) && isValidAdPlacement(incoming()) && isAdmin();
+      allow delete: if isValidId(placementId) && isAdmin();
+    }
+
+    match /ad_events/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId) && isValidAdEvent(incoming())
+        && exists(/databases/$(database)/documents/advertisements/$(incoming().adId));
+      allow update, delete: if false;
+    }
+
+    match /ad_reports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || (isVerified() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerUid == request.auth.uid);
+      allow create, update: if isValidId(reportId) && isValidAdReport(incoming()) && isAdmin();
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /ad_invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && (isAdmin() || (isVerified() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.ownerUid == request.auth.uid);
+      allow create, update: if isValidId(invoiceId) && isValidAdInvoice(incoming()) && isAdmin();
+      allow delete: if isValidId(invoiceId) && isAdmin();
+    }
+
+    match /ad_settings/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if resource.data.updatedAt is string;
+      allow create, update: if isValidId(docId) && isValidAdSettings(incoming()) && isAdmin();
+      allow delete: if isValidId(docId) && isAdmin();
     }
 
     match /site_settings/{docId} {

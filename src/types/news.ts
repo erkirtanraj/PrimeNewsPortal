@@ -49,6 +49,12 @@ export interface Article {
   isTrending: boolean;
   isEditorsPick: boolean;
   isSponsored: boolean;
+  sponsorName?: string;
+  sponsorLogoUrl?: string;
+  sponsorUrl?: string;
+  sponsorDisclaimerEn?: string;
+  sponsorDisclaimerHi?: string;
+  sponsorCampaignId?: string;
   commentsEnabled: boolean;
   homepagePriority: number;
   views: number;
@@ -193,41 +199,7 @@ export interface CommentItem {
   createdAt: string;
 }
 
-export type AdPlacement =
-  | 'header'
-  | 'sidebar'
-  | 'in_article'
-  | 'homepage'
-  | 'video'
-  | 'footer'
-  | 'mobile_sticky';
-
-export type AdCreativeType = 'text' | 'image' | 'code';
-
-export interface Advertisement {
-  id: string;
-  name: string;
-  placement: AdPlacement;
-  provider: 'adsense' | 'gam' | 'direct';
-  creativeType?: AdCreativeType;
-  imageUrl?: string;
-  imageAlt?: string;
-  adCode?: string;
-  codeHeight?: number;
-  headlineEn: string;
-  headlineHi: string;
-  bodyEn: string;
-  bodyHi: string;
-  ctaEn: string;
-  ctaHi: string;
-  targetUrl: string;
-  slotCode: string;
-  active: boolean;
-  impressions: number;
-  clicks: number;
-  startsAt?: string;
-  endsAt?: string;
-}
+export * from './ads';
 
 export interface HomepageSectionConfig {
   id: string;
@@ -361,6 +333,15 @@ export type PermissionKey =
   | 'media.manage'
   | 'comments.moderate'
   | 'ads.manage'
+  | 'ads.view'
+  | 'ads.create'
+  | 'ads.edit'
+  | 'ads.delete'
+  | 'ads.approve'
+  | 'ads.publish'
+  | 'ads.analytics'
+  | 'ads.billing'
+  | 'ads.settings'
   | 'seo.manage'
   | 'analytics.view'
   | 'settings.manage'

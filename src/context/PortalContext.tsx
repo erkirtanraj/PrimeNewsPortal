@@ -23,6 +23,7 @@ import {
 } from '../lib/firebase';
 import {
   DEFAULT_ADS,
+  DEFAULT_AD_SETTINGS,
   DEFAULT_ARTICLES,
   DEFAULT_BREAKING_NEWS,
   DEFAULT_CATEGORIES,
@@ -32,8 +33,19 @@ import {
   DEFAULT_VIDEOS,
   TRENDING_SEARCH_KEYWORDS,
 } from '../data/seedData';
+import { DEFAULT_AD_PLACEMENTS } from '../lib/ad-placements';
+import {
+  isNonPersonalizedMode,
+  isValidAdSensePublisherId,
+  loadAdSenseScriptOnce,
+  resolveAdSensePublisherId,
+  shouldLoadAdScripts,
+} from '../lib/ad-networks';
 import type {
   AccessLevel,
+  AdConsentState,
+  AdPlacementConfig,
+  AdSettings,
   Advertisement,
   Article,
   BookmarkRecord,
@@ -75,6 +87,12 @@ interface PortalContextValue {
   videos: VideoItem[];
   galleries: GalleryItem[];
   ads: Advertisement[];
+  adSettings: AdSettings;
+  adPlacements: AdPlacementConfig[];
+  adConsent: AdConsentState;
+  updateAdConsent: (mode: AdConsentState['mode']) => void;
+  consentModalOpen: boolean;
+  setConsentModalOpen: (open: boolean) => void;
   settings: SiteSettings;
   trendingSearches: string[];
   refreshCatalog: () => Promise<void>;
@@ -98,6 +116,8 @@ interface PortalContextValue {
   setAdminSession: (session: AdminSession | null) => void;
   syncArticleToFirestore: (article: Article) => Promise<void>;
   syncStaffAccessToFirestore: (staff: CmsUserAccess) => Promise<void>;
+  syncAdToFirestore: (ad: Advertisement) => Promise<void>;
+  syncAdSettingsToFirestore: (adSettings: AdSettings) => Promise<void>;
 }
 
 const PortalContext = createContext<PortalContextValue | null>(null);
@@ -107,6 +127,7 @@ const HISTORY_KEY = 'ss_reading_history_v1';
 const SEARCH_HISTORY_KEY = 'ss_search_history_v1';
 const THEME_KEY = 'ss_theme_v1';
 const LANG_KEY = 'ss_lang_v1';
+const AD_CONSENT_KEY = 'ss_ad_consent_v1';
 
 export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Language>(() => {
@@ -139,6 +160,31 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [videos, setVideos] = useState<VideoItem[]>(DEFAULT_VIDEOS);
   const [galleries, setGalleries] = useState<GalleryItem[]>(DEFAULT_GALLERIES);
   const [ads, setAds] = useState<Advertisement[]>(DEFAULT_ADS);
+  const [adSettings, setAdSettings] = useState<AdSettings>(DEFAULT_AD_SETTINGS);
+  const [adPlacements, setAdPlacements] = useState<AdPlacementConfig[]>(DEFAULT_AD_PLACEMENTS);
+  const [adConsent, setAdConsent] = useState<AdConsentState>(() => {
+    try {
+      const raw = window.localStorage.getItem(AD_CONSENT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AdConsentState>;
+        if (
+          parsed.mode === 'personalized' ||
+          parsed.mode === 'non_personalized' ||
+          parsed.mode === 'essential_only'
+        ) {
+          return {
+            decided: Boolean(parsed.decided),
+            mode: parsed.mode,
+            updatedAt: parsed.updatedAt || new Date().toISOString(),
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return { decided: false, mode: 'non_personalized', updatedAt: '' };
+  });
+  const [consentModalOpen, setConsentModalOpen] = useState(false);
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [trendingSearches, setTrendingSearches] = useState<string[]>(TRENDING_SEARCH_KEYWORDS);
 
@@ -211,6 +257,32 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
+  const updateAdConsent = useCallback((mode: AdConsentState['mode']) => {
+    const next: AdConsentState = {
+      decided: true,
+      mode,
+      updatedAt: new Date().toISOString(),
+    };
+    setAdConsent(next);
+    try {
+      window.localStorage.setItem(AD_CONSENT_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Load AdSense Auto Ads once when explicitly enabled & consent permits
+  useEffect(() => {
+    if (!adSettings.adsenseEnabled || !adSettings.adsenseAutoAds) return;
+    if (!shouldLoadAdScripts(adConsent, adSettings.consentRequired)) return;
+    const pubId = resolveAdSensePublisherId(adSettings);
+    if (!isValidAdSensePublisherId(pubId)) return;
+    loadAdSenseScriptOnce(pubId, {
+      nonPersonalized: isNonPersonalizedMode(adConsent, adSettings.defaultNonPersonalizedAds),
+      autoAds: true,
+    }).catch(() => {});
+  }, [adSettings, adConsent]);
+
   const refreshCatalog = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/bootstrap');
@@ -223,6 +295,10 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       setVideos(data.videos || []);
       setGalleries(data.galleries || []);
       setAds(data.ads || []);
+      if (data.adSettings) setAdSettings(data.adSettings);
+      if (Array.isArray(data.adPlacements) && data.adPlacements.length > 0) {
+        setAdPlacements(data.adPlacements);
+      }
       if (data.settings) setSettings(data.settings);
       if (data.trendingSearches) setTrendingSearches(data.trendingSearches);
       setError(null);
@@ -524,12 +600,76 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           email: staff.email.slice(0, 200),
           deskTitle: staff.deskTitle.slice(0, 100),
           accessLevel: staff.accessLevel,
-          grantedPermissions: staff.grantedPermissions.slice(0, 20),
-          revokedPermissions: staff.revokedPermissions.slice(0, 20),
+          grantedPermissions: staff.grantedPermissions.slice(0, 30),
+          revokedPermissions: staff.revokedPermissions.slice(0, 30),
           allowedCategories: staff.allowedCategories.slice(0, 30),
           status: staff.status,
           createdAt: staff.createdAt,
           updatedAt: staff.updatedAt,
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, path);
+      }
+    },
+    [isFirebaseAdmin]
+  );
+
+  const syncAdToFirestore = useCallback(
+    async (ad: Advertisement) => {
+      if (!isFirebaseAdmin) return;
+      const path = `advertisements/${ad.id}`;
+      try {
+        await setDoc(doc(db, 'advertisements', ad.id), {
+          name: ad.name.slice(0, 120),
+          campaignId: (ad.campaignId || ad.id).slice(0, 80),
+          campaignName: (ad.campaignName || ad.name).slice(0, 120),
+          advertiserId: (ad.advertiserId || 'house-editorial').slice(0, 80),
+          advertiserName: (ad.advertiserName || 'Samachar Setu').slice(0, 120),
+          placement: ad.placement,
+          provider: ad.provider,
+          format: ad.format || 'banner',
+          creativeType: ad.creativeType || 'text',
+          bannerSize: ad.bannerSize || 'fluid',
+          headlineEn: (ad.headlineEn || '').slice(0, 180),
+          headlineHi: (ad.headlineHi || '').slice(0, 180),
+          targetUrl: (ad.targetUrl || '/').slice(0, 500),
+          active: ad.active,
+          campaignStatus: ad.campaignStatus || (ad.active ? 'active' : 'paused'),
+          approvalStatus: ad.approvalStatus || 'approved',
+          impressions: ad.impressions || 0,
+          clicks: ad.clicks || 0,
+          updatedAt: ad.updatedAt || new Date().toISOString(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, path);
+      }
+    },
+    [isFirebaseAdmin]
+  );
+
+  const syncAdSettingsToFirestore = useCallback(
+    async (nextSettings: AdSettings) => {
+      if (!isFirebaseAdmin) return;
+      const path = 'ad_settings/global';
+      try {
+        await setDoc(doc(db, 'ad_settings', 'global'), {
+          adsenseEnabled: nextSettings.adsenseEnabled,
+          adsensePublisherId: (nextSettings.adsensePublisherId || '').slice(0, 40),
+          adsenseAutoAds: nextSettings.adsenseAutoAds,
+          gamEnabled: nextSettings.gamEnabled,
+          gamNetworkCode: (nextSettings.gamNetworkCode || '').slice(0, 80),
+          gamSingleRequest: nextSettings.gamSingleRequest,
+          gamLazyLoad: nextSettings.gamLazyLoad,
+          admobWebEnabled: nextSettings.admobWebEnabled,
+          admobAppId: (nextSettings.admobAppId || '').slice(0, 80),
+          consentRequired: nextSettings.consentRequired,
+          defaultNonPersonalizedAds: nextSettings.defaultNonPersonalizedAds,
+          dataRetentionDays: nextSettings.dataRetentionDays,
+          allowDirectAdvertiserSignup: nextSettings.allowDirectAdvertiserSignup,
+          disclosureTextEn: nextSettings.disclosureTextEn.slice(0, 80),
+          disclosureTextHi: nextSettings.disclosureTextHi.slice(0, 80),
+          privacyPolicyUrl: nextSettings.privacyPolicyUrl.slice(0, 500),
+          updatedAt: nextSettings.updatedAt || new Date().toISOString(),
         });
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, path);
@@ -552,6 +692,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     videos,
     galleries,
     ads,
+    adSettings,
+    adPlacements,
+    adConsent,
+    updateAdConsent,
+    consentModalOpen,
+    setConsentModalOpen,
     settings,
     trendingSearches,
     refreshCatalog,
@@ -573,6 +719,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     setAdminSession,
     syncArticleToFirestore,
     syncStaffAccessToFirestore,
+    syncAdToFirestore,
+    syncAdSettingsToFirestore,
   };
 
   return <PortalContext.Provider value={value}>{children}</PortalContext.Provider>;

@@ -16,7 +16,10 @@ export function generateRobotsTxt(origin: string): string {
     'Allow: /',
     'Disallow: /admin',
     'Disallow: /account',
+    'Disallow: /advertise',
     'Disallow: /api/v1/admin/',
+    'Disallow: /api/v1/advertisers/',
+    'Disallow: /api/v1/ads/',
     '',
     `Sitemap: ${base}/sitemap.xml`,
     `Sitemap: ${base}/sitemap-news.xml`,
@@ -72,8 +75,8 @@ export function generateNewsSitemapXml(
   const nowMs = Date.parse(nowIso);
   const cutoffMs = nowMs - 48 * 60 * 60 * 1000;
 
-  // Google News sitemap includes articles published in the last 48 hours (fallback to latest 20 published)
-  const published = articles.filter((a) => a.status === 'published' && !a.noindex);
+  // Google News sitemap includes only independent editorial articles published in the last 48 hours
+  const published = articles.filter((a) => a.status === 'published' && !a.noindex && !a.isSponsored);
   const recent = published.filter((a) => Date.parse(a.publishedAt) >= cutoffMs);
   const list = (recent.length > 0 ? recent : published).slice(0, 100);
 

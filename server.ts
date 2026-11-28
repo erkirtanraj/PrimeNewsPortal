@@ -6,7 +6,6 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { createServer as createViteServer } from 'vite';
 import {
   DEFAULT_ACTIVITY_LOGS,
-  DEFAULT_ADS,
   DEFAULT_ARTICLES,
   DEFAULT_BREAKING_NEWS,
   DEFAULT_CATEGORIES,
@@ -23,12 +22,12 @@ import {
 } from './src/data/seedData.ts';
 import {
   canAccessCategoryDesk,
-  hasEffectivePermission,
   isValidAccessLevel,
   resolveEffectivePermissions,
   sanitizePermissionList,
   validateUserAccessMutation,
 } from './src/lib/access-control.ts';
+import { isAdDeliverable } from './src/lib/ad-engine.ts';
 import {
   estimateReadingTime,
   generateSlug,
@@ -38,22 +37,20 @@ import {
   searchArticles,
 } from './src/lib/editorial.ts';
 import {
-  normalizeAdCode,
-  normalizeAdCodeHeight,
-  normalizeAdCreativeType,
-  sanitizeAdImageUrl,
-  validateAdCreativeInput,
-} from './src/lib/ad-creative.ts';
-import {
   generateImageSitemapXml,
   generateNewsSitemapXml,
   generateRobotsTxt,
   generateSitemapIndexXml,
 } from './src/lib/seo-xml.ts';
+import {
+  loadAmsStateFromDisk,
+  registerAmsRoutes,
+  saveAmsStateToDisk,
+  syncCampaignSchedules,
+} from './server/ams.ts';
 import type {
   AccessLevel,
   ActivityLog,
-  Advertisement,
   Article,
   ArticleStatus,
   BreakingNewsItem,
@@ -99,6 +96,9 @@ interface ResolvedAdminSession {
 
 type AuthedRequest = Request & { adminSession?: ResolvedAdminSession };
 
+// --- Persistent AMS State (disk-backed atomic JSON + real recorded ad_events) ---
+const amsState = loadAmsStateFromDisk();
+
 // --- Editorial Server State (hydrated with bilingual seed catalog & synced with CMS + Firestore) ---
 const store = {
   articles: structuredClone(DEFAULT_ARTICLES) as Article[],
@@ -108,7 +108,7 @@ const store = {
   videos: structuredClone(DEFAULT_VIDEOS) as VideoItem[],
   galleries: structuredClone(DEFAULT_GALLERIES) as GalleryItem[],
   comments: structuredClone(DEFAULT_COMMENTS) as CommentItem[],
-  ads: structuredClone(DEFAULT_ADS) as Advertisement[],
+  ads: amsState.ads,
   media: structuredClone(DEFAULT_MEDIA_ASSETS) as MediaAsset[],
   redirects: structuredClone(DEFAULT_REDIRECTS) as RedirectRule[],
   activityLogs: structuredClone(DEFAULT_ACTIVITY_LOGS) as ActivityLog[],
@@ -307,6 +307,10 @@ function processScheduledArticles() {
       }
     }
   }
+  if (syncCampaignSchedules(amsState)) {
+    saveAmsStateToDisk(amsState);
+    publishedAny = true;
+  }
   if (publishedAny) {
     broadcastEvent('catalog_updated', { updatedAt: new Date().toISOString() });
   }
@@ -450,7 +454,9 @@ async function startServer() {
         .map((e) => ({ ...e, updates: e.updates.filter((u) => !u.onHold) })),
       videos: store.videos.filter((v) => v.active !== false),
       galleries: store.galleries,
-      ads: store.ads.filter((ad) => ad.active),
+      ads: amsState.ads.filter((ad) => isAdDeliverable(ad)),
+      adSettings: amsState.settings,
+      adPlacements: amsState.placements,
       settings: store.settings,
       trendingSearches: TRENDING_SEARCH_KEYWORDS,
     });
@@ -696,19 +702,6 @@ async function startServer() {
     };
     comment.replies.push(reply);
     res.status(201).json({ data: comment });
-  });
-
-  // --- Ads Tracking ---
-  app.get('/api/v1/ads', (_req, res) => {
-    res.json({ data: store.ads.filter((a) => a.active) });
-  });
-
-  app.post('/api/v1/ads/:id/track', (req, res) => {
-    const ad = store.ads.find((a) => a.id === req.params.id);
-    if (!ad) return res.status(404).json({ error: 'Ad slot not found' });
-    if (req.body?.type === 'click') ad.clicks += 1;
-    else ad.impressions += 1;
-    res.json({ data: ad });
   });
 
   app.get('/api/v1/settings', (_req, res) => {
@@ -984,7 +977,9 @@ async function startServer() {
       videos: store.videos,
       galleries: store.galleries,
       comments: store.comments,
-      ads: store.ads,
+      ads: amsState.ads,
+      adSettings: amsState.settings,
+      adPlacements: amsState.placements,
       media: store.media,
       redirects: store.redirects,
       settings: store.settings,
@@ -1336,6 +1331,16 @@ async function startServer() {
     if (typeof body.isTrending === 'boolean') article.isTrending = body.isTrending;
     if (typeof body.isEditorsPick === 'boolean') article.isEditorsPick = body.isEditorsPick;
     if (typeof body.isSponsored === 'boolean') article.isSponsored = body.isSponsored;
+    if (typeof body.sponsorName === 'string') article.sponsorName = body.sponsorName.trim().slice(0, 120) || undefined;
+    if (typeof body.sponsorUrl === 'string' && sanitizeSafeUrl(body.sponsorUrl) !== '#') {
+      article.sponsorUrl = sanitizeSafeUrl(body.sponsorUrl);
+    }
+    if (typeof body.sponsorDisclaimerEn === 'string') {
+      article.sponsorDisclaimerEn = body.sponsorDisclaimerEn.trim().slice(0, 320) || undefined;
+    }
+    if (typeof body.sponsorDisclaimerHi === 'string') {
+      article.sponsorDisclaimerHi = body.sponsorDisclaimerHi.trim().slice(0, 320) || undefined;
+    }
     if (typeof body.commentsEnabled === 'boolean') article.commentsEnabled = body.commentsEnabled;
     if (typeof body.seoTitle === 'string') article.seoTitle = body.seoTitle.slice(0, 160);
     if (typeof body.seoDescription === 'string') article.seoDescription = body.seoDescription.slice(0, 320);
@@ -1751,163 +1756,15 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Advertisements CRUD (Supports Text/Native, Image Banner, and Sandboxed Custom Ad Code)
-  app.post('/api/v1/admin/ads', requirePermission('ads.manage'), (req, res) => {
-    const actor = (req as AuthedRequest).adminSession!.email;
-    const body = req.body || {};
-    if (typeof body.name !== 'string' || body.name.trim().length < 2) {
-      return res.status(400).json({ error: 'Ad unit name is required.' });
-    }
-    const placement: Advertisement['placement'] = [
-      'header',
-      'sidebar',
-      'in_article',
-      'homepage',
-      'video',
-      'footer',
-      'mobile_sticky',
-    ].includes(body.placement)
-      ? body.placement
-      : 'sidebar';
-    const creativeType = normalizeAdCreativeType(body.creativeType);
-    const safeImageUrl = sanitizeAdImageUrl(body.imageUrl);
-    const cleanAdCode = normalizeAdCode(body.adCode);
-    const headlineEn = String(body.headlineEn || body.name).trim().slice(0, 180);
-
-    const validation = validateAdCreativeInput({
-      creativeType,
-      headlineEn,
-      imageUrl: safeImageUrl,
-      adCode: cleanAdCode,
-    });
-    if (!validation.valid) {
-      return res.status(400).json({ error: validation.error });
-    }
-
-    const ad: Advertisement = {
-      id: `ad-${Date.now()}`,
-      name: body.name.trim().slice(0, 120),
-      placement,
-      provider: ['adsense', 'gam', 'direct'].includes(body.provider) ? body.provider : 'direct',
-      creativeType,
-      imageUrl: creativeType === 'image' ? safeImageUrl : safeImageUrl || undefined,
-      imageAlt: String(body.imageAlt || headlineEn || body.name).trim().slice(0, 180),
-      adCode: creativeType === 'code' ? cleanAdCode : cleanAdCode || undefined,
-      codeHeight: normalizeAdCodeHeight(body.codeHeight, placement),
-      headlineEn: headlineEn || body.name.trim().slice(0, 180),
-      headlineHi: String(body.headlineHi || headlineEn || body.name).trim().slice(0, 180),
-      bodyEn: String(body.bodyEn || '').trim().slice(0, 300),
-      bodyHi: String(body.bodyHi || body.bodyEn || '').trim().slice(0, 300),
-      ctaEn: String(body.ctaEn || 'Learn More').trim().slice(0, 40),
-      ctaHi: String(body.ctaHi || 'जानें').trim().slice(0, 40),
-      targetUrl: sanitizeSafeUrl(body.targetUrl),
-      slotCode: String(body.slotCode || `SLOT-${Date.now().toString().slice(-4)}`).trim().slice(0, 40),
-      active: body.active !== false,
-      impressions: 0,
-      clicks: 0,
-    };
-    store.ads.unshift(ad);
-    recordAudit(
-      actor,
-      'AD_CREATED',
-      'advertisement',
-      ad.id,
-      `Created ${ad.creativeType} ad placement: ${ad.name}`
-    );
-    broadcastEvent('catalog_updated', { updatedAt: new Date().toISOString() });
-    res.status(201).json({ data: ad });
-  });
-
-  app.put('/api/v1/admin/ads/:id', requirePermission('ads.manage'), (req, res) => {
-    const actor = (req as AuthedRequest).adminSession!.email;
-    const ad = store.ads.find((a) => a.id === req.params.id);
-    if (!ad) return res.status(404).json({ error: 'Ad not found' });
-    const body = req.body || {};
-
-    const nextPlacement: Advertisement['placement'] = [
-      'header',
-      'sidebar',
-      'in_article',
-      'homepage',
-      'video',
-      'footer',
-      'mobile_sticky',
-    ].includes(body.placement)
-      ? body.placement
-      : ad.placement;
-
-    const hasCreativeUpdate =
-      body.creativeType !== undefined ||
-      body.imageUrl !== undefined ||
-      body.adCode !== undefined;
-
-    if (hasCreativeUpdate) {
-      const nextCreativeType = body.creativeType !== undefined
-        ? normalizeAdCreativeType(body.creativeType)
-        : ad.creativeType || 'text';
-      const nextImageUrl = body.imageUrl !== undefined
-        ? sanitizeAdImageUrl(body.imageUrl)
-        : ad.imageUrl || '';
-      const nextAdCode = body.adCode !== undefined
-        ? normalizeAdCode(body.adCode)
-        : ad.adCode || '';
-      const nextHeadlineEn =
-        typeof body.headlineEn === 'string' && body.headlineEn.trim()
-          ? body.headlineEn.trim().slice(0, 180)
-          : ad.headlineEn;
-
-      const validation = validateAdCreativeInput({
-        creativeType: nextCreativeType,
-        headlineEn: nextHeadlineEn,
-        imageUrl: nextImageUrl,
-        adCode: nextAdCode,
-      });
-      if (!validation.valid) {
-        return res.status(400).json({ error: validation.error });
-      }
-
-      ad.creativeType = nextCreativeType;
-      ad.imageUrl = nextImageUrl || undefined;
-      ad.adCode = nextAdCode || undefined;
-    }
-
-    if (typeof body.name === 'string' && body.name.trim().length >= 2) ad.name = body.name.trim().slice(0, 120);
-    if (typeof body.active === 'boolean') ad.active = body.active;
-    if (typeof body.headlineEn === 'string' && body.headlineEn.trim()) ad.headlineEn = body.headlineEn.trim().slice(0, 180);
-    if (typeof body.headlineHi === 'string' && body.headlineHi.trim()) ad.headlineHi = body.headlineHi.trim().slice(0, 180);
-    if (typeof body.bodyEn === 'string') ad.bodyEn = body.bodyEn.trim().slice(0, 300);
-    if (typeof body.bodyHi === 'string') ad.bodyHi = body.bodyHi.trim().slice(0, 300);
-    if (typeof body.ctaEn === 'string' && body.ctaEn.trim()) ad.ctaEn = body.ctaEn.trim().slice(0, 40);
-    if (typeof body.ctaHi === 'string' && body.ctaHi.trim()) ad.ctaHi = body.ctaHi.trim().slice(0, 40);
-    if (typeof body.imageAlt === 'string') ad.imageAlt = body.imageAlt.trim().slice(0, 180);
-    if (typeof body.slotCode === 'string' && body.slotCode.trim()) ad.slotCode = body.slotCode.trim().slice(0, 40);
-    if (body.codeHeight !== undefined) ad.codeHeight = normalizeAdCodeHeight(body.codeHeight, nextPlacement);
-    ad.placement = nextPlacement;
-    if (['adsense', 'gam', 'direct'].includes(body.provider)) {
-      ad.provider = body.provider;
-    }
-    if (typeof body.targetUrl === 'string' && sanitizeSafeUrl(body.targetUrl) !== '#') {
-      ad.targetUrl = sanitizeSafeUrl(body.targetUrl);
-    }
-    recordAudit(
-      actor,
-      'AD_UPDATED',
-      'advertisement',
-      ad.id,
-      `Updated ${ad.creativeType || 'text'} ad (${ad.active ? 'active' : 'on hold'}): ${ad.name}`
-    );
-    broadcastEvent('catalog_updated', { updatedAt: new Date().toISOString() });
-    res.json({ data: ad });
-  });
-
-  app.delete('/api/v1/admin/ads/:id', requirePermission('ads.manage'), (req, res) => {
-    const actor = (req as AuthedRequest).adminSession!.email;
-    const idx = store.ads.findIndex((a) => a.id === req.params.id);
-    if (idx === -1) return res.status(404).json({ error: 'Ad not found' });
-    const [removed] = store.ads.splice(idx, 1);
-    recordAudit(actor, 'AD_DELETED', 'advertisement', removed.id, `Deleted ad placement: ${removed.name}`);
-    broadcastEvent('catalog_updated', { updatedAt: new Date().toISOString() });
-    res.json({ ok: true });
+  // --- Complete Advertisement Management System (AMS) Routes ---
+  registerAmsRoutes(app, {
+    state: amsState,
+    getAdminSession: (req) => getSessionFromHeader(req),
+    recordAudit,
+    broadcastEvent,
+    persist: () => saveAmsStateToDisk(amsState),
+    sessionSecret: SESSION_SECRET,
+    validCategorySlugs: () => new Set(store.categories.map((c) => c.slug)),
   });
 
   // Media Library CRUD

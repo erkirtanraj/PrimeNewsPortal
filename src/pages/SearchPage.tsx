@@ -5,6 +5,7 @@ import { usePortal } from '../context/PortalContext';
 import { useDocumentSeo } from '../hooks/useDocumentSeo';
 import { formatDuration, getCategoryLabel } from '../lib/editorial';
 import { EditorialImage } from '../components/EditorialImage';
+import { AdSlot } from '../components/AdSlot';
 import type { Article, GalleryItem, VideoItem } from '../types/news';
 
 export function SearchPage() {
@@ -218,6 +219,12 @@ export function SearchPage() {
             </span>
           </div>
 
+          {/* Clearly Labeled Sponsored Search Result */}
+          <AdSlot
+            placement="search_sponsored_result"
+            categorySlug={categoryFilter !== 'all' ? categoryFilter : undefined}
+          />
+
           {!loading && results.articles.length === 0 ? (
             <div className="border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#121722] p-10 text-center space-y-2">
               <p className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
@@ -261,8 +268,12 @@ export function SearchPage() {
           )}
         </div>
 
-        {/* Matching Videos & Photo Galleries */}
+        {/* Matching Videos, Photo Galleries & Search Banner */}
         <aside className="lg:col-span-4 space-y-8">
+          <AdSlot
+            placement="search_result_banner"
+            categorySlug={categoryFilter !== 'all' ? categoryFilter : undefined}
+          />
           {results.videos.length > 0 && (
             <div className="space-y-4">
               <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500 inline-flex items-center gap-1.5">

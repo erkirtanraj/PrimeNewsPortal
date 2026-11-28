@@ -77,8 +77,62 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   {
     key: 'ads.manage',
     group: 'Engagement & Revenue',
-    label: 'Ad Placements & Sponsors',
-    description: 'Create, enable/disable, or delete monetization ad slots.',
+    label: 'Ad Placements & Sponsors (Full)',
+    description: 'Legacy wildcard granting full advertisement management capabilities.',
+  },
+  {
+    key: 'ads.view',
+    group: 'Engagement & Revenue',
+    label: 'View Ad Campaigns & Inventory',
+    description: 'Inspect advertisements, placements, and advertiser listings.',
+  },
+  {
+    key: 'ads.create',
+    group: 'Engagement & Revenue',
+    label: 'Create & Duplicate Ads',
+    description: 'Create new ad creatives and duplicate existing placements.',
+  },
+  {
+    key: 'ads.edit',
+    group: 'Engagement & Revenue',
+    label: 'Edit Ad Campaigns',
+    description: 'Update targeting, schedules, budgets, and creative assets.',
+  },
+  {
+    key: 'ads.delete',
+    group: 'Engagement & Revenue',
+    label: 'Delete & Archive Ads',
+    description: 'Permanently delete or archive advertisement placements.',
+  },
+  {
+    key: 'ads.approve',
+    group: 'Engagement & Revenue',
+    label: 'Approve / Reject Advertiser Campaigns',
+    description: 'Review and approve or reject direct advertiser campaign submissions.',
+  },
+  {
+    key: 'ads.publish',
+    group: 'Engagement & Revenue',
+    label: 'Activate, Pause & Schedule Ads',
+    description: 'Transition approved advertisements between active, paused, scheduled, and expired states.',
+  },
+  {
+    key: 'ads.analytics',
+    group: 'Engagement & Revenue',
+    label: 'Ad Analytics & Revenue Reports',
+    description: 'Inspect impressions, clicks, CTR, CPM/CPC revenue, and fraud filters.',
+  },
+  {
+    key: 'ads.billing',
+    group: 'Engagement & Revenue',
+    label: 'Advertiser Billing & Invoices',
+    description: 'Generate, issue, and mark advertiser campaign invoices paid.',
+  },
+  {
+    key: 'ads.settings',
+    group: 'Engagement & Revenue',
+    label: 'Ad Networks & Consent Settings',
+    description: 'Configure Google AdSense, Google Ad Manager, placements, and privacy consent.',
   },
   {
     key: 'seo.manage',
@@ -168,8 +222,20 @@ export const ACCESS_LEVEL_META: Record<
   ad_manager: {
     label: 'Ad & Revenue Manager',
     shortLabel: 'Ad Manager',
-    description: 'Manage ad inventory, placements, and campaign performance metrics.',
-    basePermissions: ['ads.manage', 'analytics.view'],
+    description: 'Manage ad inventory, placements, advertiser approvals, billing, and campaign performance metrics.',
+    basePermissions: [
+      'ads.manage',
+      'ads.view',
+      'ads.create',
+      'ads.edit',
+      'ads.delete',
+      'ads.approve',
+      'ads.publish',
+      'ads.analytics',
+      'ads.billing',
+      'ads.settings',
+      'analytics.view',
+    ],
   },
   custom: {
     label: 'Custom Per-User Access',
@@ -250,12 +316,41 @@ export const TAB_REQUIRED_PERMISSIONS: Record<string, PermissionKey[]> = {
   videos: ['videos.manage'],
   homepage: ['homepage.manage'],
   comments: ['comments.moderate'],
-  ads: ['ads.manage'],
+  ads: [
+    'ads.manage',
+    'ads.view',
+    'ads.create',
+    'ads.edit',
+    'ads.delete',
+    'ads.approve',
+    'ads.publish',
+    'ads.analytics',
+    'ads.billing',
+    'ads.settings',
+  ],
   media: ['media.manage'],
   seo: ['seo.manage'],
   users: ['users.manage'],
   settings: ['settings.manage'],
 };
+
+export function hasAdPermission(
+  effectivePermissions: PermissionKey[],
+  required: Extract<
+    PermissionKey,
+    | 'ads.view'
+    | 'ads.create'
+    | 'ads.edit'
+    | 'ads.delete'
+    | 'ads.approve'
+    | 'ads.publish'
+    | 'ads.analytics'
+    | 'ads.billing'
+    | 'ads.settings'
+  >
+): boolean {
+  return effectivePermissions.includes(required) || effectivePermissions.includes('ads.manage');
+}
 
 export function canAccessAdminTab(effectivePermissions: PermissionKey[], tabId: string): boolean {
   const needed = TAB_REQUIRED_PERMISSIONS[tabId];

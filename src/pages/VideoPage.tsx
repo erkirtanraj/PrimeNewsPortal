@@ -1,22 +1,41 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Captions, Play, Radio, Search } from 'lucide-react';
 import { usePortal } from '../context/PortalContext';
 import { useDocumentSeo } from '../hooks/useDocumentSeo';
 import { buildVideoJsonLd, formatDuration, sanitizeSafeUrl } from '../lib/editorial';
+import { selectAdForPlacement } from '../lib/ad-engine';
 import { EditorialImage } from '../components/EditorialImage';
+import { AdSlot } from '../components/AdSlot';
 
 export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
   const { slug } = useParams<{ slug?: string }>();
-  const { lang, videos, articles, settings } = usePortal();
+  const { lang, videos, articles, ads, settings } = usePortal();
 
   const [playlistFilter, setPlaylistFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [showCaptions, setShowCaptions] = useState(true);
   const [playbackSpeed, setPlaybackSpeed] = useState('1x');
   const [autoplay, setAutoplay] = useState(false);
+  const [prerollDismissed, setPrerollDismissed] = useState(false);
 
   const selectedVideo = slug ? videos.find((v) => v.slug === slug) : videos[0];
+
+  useEffect(() => {
+    setPrerollDismissed(false);
+  }, [selectedVideo?.id]);
+
+  const hasEligiblePreroll = useMemo(() => {
+    if (!selectedVideo || isLiveTv) return false;
+    return Boolean(
+      selectAdForPlacement(ads, {
+        placement: 'video_preroll',
+        language: lang,
+        device: 'desktop',
+        categorySlug: selectedVideo.categorySlug,
+      })
+    );
+  }, [ads, lang, selectedVideo, isLiveTv]);
 
   const jsonLd = useMemo(() => {
     if (!selectedVideo || isLiveTv || typeof window === 'undefined') return undefined;
@@ -157,23 +176,31 @@ export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
       {selectedVideo && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-8 space-y-4">
-            <div className="aspect-video bg-black overflow-hidden border rgb-accent-border">
-              {embedUrl ? (
-                <iframe
-                  title={lang === 'hi' ? selectedVideo.titleHi : selectedVideo.titleEn}
-                  src={embedUrl}
-                  className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              ) : (
-                <EditorialImage
-                  src={selectedVideo.thumbnailUrl}
-                  alt={selectedVideo.titleEn}
-                  className="w-full h-full object-cover"
-                />
-              )}
-            </div>
+            {!prerollDismissed && hasEligiblePreroll ? (
+              <AdSlot
+                placement="video_preroll"
+                categorySlug={selectedVideo.categorySlug}
+                onSkip={() => setPrerollDismissed(true)}
+              />
+            ) : (
+              <div className="aspect-video bg-black overflow-hidden border rgb-accent-border">
+                {embedUrl ? (
+                  <iframe
+                    title={lang === 'hi' ? selectedVideo.titleHi : selectedVideo.titleEn}
+                    src={embedUrl}
+                    className="w-full h-full"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : (
+                  <EditorialImage
+                    src={selectedVideo.thumbnailUrl}
+                    alt={selectedVideo.titleEn}
+                    className="w-full h-full object-cover"
+                  />
+                )}
+              </div>
+            )}
 
             {/* Player Controls */}
             <div className="flex flex-wrap items-center justify-between gap-3 py-2 border-b border-neutral-200 dark:border-neutral-800 text-xs">
@@ -220,6 +247,9 @@ export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
               </div>
             </div>
 
+            {/* Video Mid-Roll / Companion Strip */}
+            <AdSlot placement="video_midroll" categorySlug={selectedVideo.categorySlug} />
+
             <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-neutral-950 dark:text-white">
               {lang === 'hi' ? selectedVideo.titleHi : selectedVideo.titleEn}
             </h1>
@@ -241,8 +271,9 @@ export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
             )}
           </div>
 
-          {/* Up Next Queue */}
-          <aside className="lg:col-span-4 space-y-4">
+          {/* Up Next Queue & Video Sidebar Ad */}
+          <aside className="lg:col-span-4 space-y-6">
+            <AdSlot placement="video_sidebar" categorySlug={selectedVideo.categorySlug} />
             <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
               {lang === 'hi' ? 'अगला वीडियो' : 'Up Next'}
             </h2>
@@ -274,6 +305,9 @@ export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
           </aside>
         </section>
       )}
+
+      {/* Below Video Recommendations Ad */}
+      <AdSlot placement="video_recommendations" categorySlug={selectedVideo?.categorySlug} />
 
       {/* Video Search & Playlist Library */}
       <section className="border-t border-neutral-200 dark:border-neutral-800 pt-8 space-y-6">

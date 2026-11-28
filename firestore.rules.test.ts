@@ -41,6 +41,12 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.match(rules, /function isValidStaffAccess\(data\)/);
   assert.match(rules, /match \/staff_access\/\{staffId\}[\s\S]*allow create: if isValidId\(staffId\) && isValidStaffAccess\(incoming\(\)\) && isAdmin\(\);/);
   assert.match(rules, /match \/staff_access\/\{staffId\}[\s\S]*allow list: if isAdmin\(\);/);
+
+  // 10. AMS security invariants: advertiser isolation, pending-only self-service campaigns, immutable ad_events, admin-only ad_settings
+  assert.match(rules, /match \/advertisers\/\{advertiserId\}[\s\S]*existing\(\)\.ownerUid == request\.auth\.uid/);
+  assert.match(rules, /match \/ad_campaigns\/\{campaignId\}[\s\S]*incoming\(\)\.approvalStatus == 'pending'[\s\S]*incoming\(\)\.campaignStatus == 'pending_approval'/);
+  assert.match(rules, /match \/ad_events\/\{eventId\}[\s\S]*allow update, delete: if false;/);
+  assert.match(rules, /match \/ad_settings\/\{docId\}[\s\S]*isValidAdSettings\(incoming\(\)\) && isAdmin\(\)/);
 });
 
 test('every collection in firebase-blueprint.json has a corresponding match block in firestore.rules', () => {
@@ -57,6 +63,13 @@ test('every collection in firebase-blueprint.json has a corresponding match bloc
     'comments',
     'users',
     'advertisements',
+    'advertisers',
+    'ad_campaigns',
+    'ad_placements',
+    'ad_events',
+    'ad_reports',
+    'ad_invoices',
+    'ad_settings',
     'site_settings',
     'activity_logs',
     'staff_access',
@@ -69,6 +82,7 @@ test('every collection in firebase-blueprint.json has a corresponding match bloc
       `Missing match block for collection /${col}`
     );
   }
-  assert.ok(Object.keys(blueprint.firestore).length >= 15);
+  assert.ok(Object.keys(blueprint.firestore).length >= 22);
 });
+
 

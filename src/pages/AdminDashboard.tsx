@@ -167,6 +167,10 @@ export function AdminDashboard() {
     isTrending: false,
     isEditorsPick: false,
     isSponsored: false,
+    sponsorName: '',
+    sponsorUrl: '',
+    sponsorDisclaimerEn: '',
+    sponsorDisclaimerHi: '',
     commentsEnabled: true,
     seoTitle: '',
     seoDescription: '',
@@ -380,6 +384,10 @@ export function AdminDashboard() {
       isTrending: false,
       isEditorsPick: false,
       isSponsored: false,
+      sponsorName: '',
+      sponsorUrl: '',
+      sponsorDisclaimerEn: '',
+      sponsorDisclaimerHi: '',
       commentsEnabled: true,
       seoTitle: '',
       seoDescription: '',
@@ -413,6 +421,10 @@ export function AdminDashboard() {
       isTrending: art.isTrending,
       isEditorsPick: art.isEditorsPick,
       isSponsored: art.isSponsored,
+      sponsorName: art.sponsorName || '',
+      sponsorUrl: art.sponsorUrl || '',
+      sponsorDisclaimerEn: art.sponsorDisclaimerEn || '',
+      sponsorDisclaimerHi: art.sponsorDisclaimerHi || '',
       commentsEnabled: art.commentsEnabled,
       seoTitle: art.seoTitle || '',
       seoDescription: art.seoDescription || '',
@@ -740,7 +752,7 @@ export function AdminDashboard() {
                     {[
                       { label: 'Total Articles', val: data.stats.totalArticles, sub: `${data.stats.publishedArticles} published` },
                       { label: 'Drafts & Scheduled', val: data.stats.draftArticles + data.stats.scheduledArticles, sub: `${data.stats.scheduledArticles} scheduled` },
-                      { label: 'Total Page & Article Views', val: data.stats.totalViews.toLocaleString(), sub: `${data.stats.totalVideoViews.toLocaleString()} video views` },
+                      { label: 'Total Page & Article Views', val: (data.stats?.totalViews ?? 0).toLocaleString(), sub: `${(data.stats?.totalVideoViews ?? 0).toLocaleString()} video views` },
                       { label: 'Moderation & Alerts', val: data.stats.pendingComments, sub: `${data.stats.activeBreaking} active breaking` },
                     ].map((kpi) => (
                       <div
@@ -1064,6 +1076,35 @@ export function AdminDashboard() {
                           </label>
                         ))}
                       </div>
+
+                      {artForm.isSponsored && (
+                        <div className="p-4 border border-amber-300 dark:border-amber-700 bg-amber-50/70 dark:bg-amber-950/25 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                          <input
+                            placeholder="Sponsor / Partner Organization Name"
+                            value={artForm.sponsorName}
+                            onChange={(e) => setArtForm((p) => ({ ...p, sponsorName: e.target.value }))}
+                            className="h-9 px-3 bg-white dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
+                          />
+                          <input
+                            placeholder="Partner Website URL (https://...)"
+                            value={artForm.sponsorUrl}
+                            onChange={(e) => setArtForm((p) => ({ ...p, sponsorUrl: e.target.value }))}
+                            className="h-9 px-3 bg-white dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
+                          />
+                          <input
+                            placeholder="Sponsored Disclaimer (English — optional)"
+                            value={artForm.sponsorDisclaimerEn}
+                            onChange={(e) => setArtForm((p) => ({ ...p, sponsorDisclaimerEn: e.target.value }))}
+                            className="h-9 px-3 bg-white dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
+                          />
+                          <input
+                            placeholder="प्रायोजित प्रकटीकरण (Hindi — optional)"
+                            value={artForm.sponsorDisclaimerHi}
+                            onChange={(e) => setArtForm((p) => ({ ...p, sponsorDisclaimerHi: e.target.value }))}
+                            className="h-9 px-3 bg-white dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
+                          />
+                        </div>
+                      )}
 
                       <div className="flex items-center gap-3 pt-2">
                         <button
@@ -2100,6 +2141,8 @@ export function AdminDashboard() {
                 <AdminAdsPanel
                   ads={data.ads}
                   media={data.media}
+                  categories={data.categories}
+                  effectivePermissions={effectivePermissions}
                   authHeaders={authHeaders}
                   onRefresh={async () => {
                     await Promise.all([loadOverview(), refreshCatalog()]);

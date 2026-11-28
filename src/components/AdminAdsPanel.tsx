@@ -1,770 +1,662 @@
-import React, { useRef, useState } from 'react';
-import { Code2, Eye, FileText, Image as ImageIcon, Upload } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Archive,
+  BarChart3,
+  Building2,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Eye,
+  LayoutGrid,
+  Megaphone,
+  Pause,
+  Play,
+  Plus,
+  Settings2,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { usePortal } from '../context/PortalContext';
+import { hasAdPermission } from '../lib/access-control';
 import {
   buildSandboxedAdSrcDoc,
-  defaultAdCodeHeight,
   normalizeAdCodeHeight,
-  SAMPLE_HTML_AD_CODE,
   sanitizeAdImageUrl,
-  validateAdCreativeInput,
 } from '../lib/ad-creative';
-import type { AdCreativeType, AdPlacement, Advertisement, MediaAsset } from '../types/news';
+import { DEFAULT_AD_PLACEMENTS } from '../lib/ad-placements';
+import { DEFAULT_AD_SETTINGS } from '../data/seedData';
+import { AmsOverviewTab } from './ams/AmsOverviewTab';
+import {
+  adToCampaignFormValues,
+  AmsCampaignForm,
+  createEmptyCampaignForm,
+  type AmsCampaignFormValues,
+} from './ams/AmsCampaignForm';
+import { AmsPlacementsTab } from './ams/AmsPlacementsTab';
+import { AmsAdvertisersTab } from './ams/AmsAdvertisersTab';
+import { AmsSettingsTab } from './ams/AmsSettingsTab';
+import type {
+  AdAnalyticsFilter,
+  AdAnalyticsSummary,
+  AdInvoice,
+  AdPlacementConfig,
+  AdSettings,
+  Advertisement,
+  AdvertiserAccount,
+  Category,
+  MediaAsset,
+  PermissionKey,
+} from '../types/news';
 
 interface AdminAdsPanelProps {
   ads: Advertisement[];
   media: MediaAsset[];
+  categories?: Category[];
+  effectivePermissions?: PermissionKey[];
   authHeaders: () => Record<string, string>;
   onRefresh: () => Promise<void>;
   onToast: (message: string) => void;
 }
 
-interface AdFormState {
-  name: string;
-  placement: AdPlacement;
-  provider: Advertisement['provider'];
-  creativeType: AdCreativeType;
-  headlineEn: string;
-  headlineHi: string;
-  bodyEn: string;
-  ctaEn: string;
-  targetUrl: string;
-  slotCode: string;
-  imageUrl: string;
-  imageAlt: string;
-  adCode: string;
-  codeHeight: number;
-}
+type AmsSubTab = 'overview' | 'campaigns' | 'placements' | 'advertisers' | 'settings';
 
-const EMPTY_AD_FORM: AdFormState = {
-  name: '',
-  placement: 'sidebar',
-  provider: 'adsense',
-  creativeType: 'text',
-  headlineEn: '',
-  headlineHi: '',
-  bodyEn: '',
-  ctaEn: 'Learn More',
-  targetUrl: '/category/business-news',
-  slotCode: '',
-  imageUrl: '',
-  imageAlt: '',
-  adCode: '',
-  codeHeight: 260,
+const DEFAULT_FILTERS: Required<AdAnalyticsFilter> = {
+  dateRange: '30d',
+  advertiserId: 'all',
+  campaignName: '',
+  placement: 'all',
+  format: 'all',
+  status: 'all',
+  language: 'all',
+  category: 'all',
 };
 
-const MAX_UPLOAD_BYTES = 1_000_000; // 1MB raster image cap
-const ALLOWED_UPLOAD_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const EMPTY_SUMMARY: AdAnalyticsSummary = {
+  totals: {
+    totalAds: 0,
+    activeCampaigns: 0,
+    scheduledCampaigns: 0,
+    expiredCampaigns: 0,
+    pendingApprovalCampaigns: 0,
+    pausedCampaigns: 0,
+    totalImpressions: 0,
+    totalClicks: 0,
+    filteredEvents: 0,
+    ctr: 0,
+    estimatedRevenueInr: 0,
+  },
+  byDate: [],
+  byAdvertiser: [],
+  byPlacement: [],
+};
 
 export function AdminAdsPanel({
-  ads,
+  ads: fallbackAds,
   media,
+  categories = [],
+  effectivePermissions = ['ads.manage'],
   authHeaders,
   onRefresh,
   onToast,
 }: AdminAdsPanelProps) {
+  const { syncAdToFirestore, syncAdSettingsToFirestore } = usePortal();
+
+  const canCreate = hasAdPermission(effectivePermissions, 'ads.create');
+  const canEdit = hasAdPermission(effectivePermissions, 'ads.edit');
+  const canDelete = hasAdPermission(effectivePermissions, 'ads.delete');
+  const canApprove = hasAdPermission(effectivePermissions, 'ads.approve');
+  const canPublish = hasAdPermission(effectivePermissions, 'ads.publish');
+  const canBilling = hasAdPermission(effectivePermissions, 'ads.billing');
+  const canSettings = hasAdPermission(effectivePermissions, 'ads.settings');
+
+  const [subTab, setSubTab] = useState<AmsSubTab>('overview');
+  const [filters, setFilters] = useState<Required<AdAnalyticsFilter>>(DEFAULT_FILTERS);
+  const [loadingDash, setLoadingDash] = useState(false);
+
+  const [summary, setSummary] = useState<AdAnalyticsSummary>(EMPTY_SUMMARY);
+  const [ads, setAds] = useState<Advertisement[]>(fallbackAds);
+  const [advertisers, setAdvertisers] = useState<AdvertiserAccount[]>([]);
+  const [placements, setPlacements] = useState<AdPlacementConfig[]>(DEFAULT_AD_PLACEMENTS);
+  const [invoices, setInvoices] = useState<AdInvoice[]>([]);
+  const [adSettings, setAdSettings] = useState<AdSettings>(DEFAULT_AD_SETTINGS);
+
+  // Campaign CRUD state
+  const [showForm, setShowForm] = useState(false);
   const [editingAdId, setEditingAdId] = useState<string | null>(null);
-  const [form, setForm] = useState<AdFormState>(EMPTY_AD_FORM);
+  const [form, setForm] = useState<AmsCampaignFormValues>(createEmptyCampaignForm);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [showPreview, setShowPreview] = useState(true);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [previewAd, setPreviewAd] = useState<Advertisement | null>(null);
+  const [listStatusFilter, setListStatusFilter] = useState<string>('all');
+
+  const loadDashboard = useCallback(async () => {
+    setLoadingDash(true);
+    try {
+      const qs = new URLSearchParams({
+        dateRange: filters.dateRange,
+        advertiserId: filters.advertiserId,
+        campaignName: filters.campaignName,
+        placement: filters.placement,
+        format: filters.format,
+        status: filters.status,
+        language: filters.language,
+        category: filters.category,
+      });
+      const res = await fetch(`/api/v1/admin/ams/dashboard?${qs.toString()}`, {
+        headers: authHeaders(),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.summary) setSummary(data.summary);
+      if (Array.isArray(data.ads)) setAds(data.ads);
+      if (Array.isArray(data.advertisers)) setAdvertisers(data.advertisers);
+      if (Array.isArray(data.placements)) setPlacements(data.placements);
+      if (Array.isArray(data.invoices)) setInvoices(data.invoices);
+      if (data.settings) setAdSettings(data.settings);
+    } catch {
+      // keep existing fallback state
+    } finally {
+      setLoadingDash(false);
+    }
+  }, [filters, authHeaders]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    if (ads.length === 0 && fallbackAds.length > 0) {
+      setAds(fallbackAds);
+    }
+  }, [fallbackAds, ads.length]);
+
+  const refreshAll = async () => {
+    await Promise.all([loadDashboard(), onRefresh()]);
+  };
 
   const resetForm = () => {
     setEditingAdId(null);
-    setForm(EMPTY_AD_FORM);
+    setForm(createEmptyCampaignForm());
     setFormError(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    setShowForm(false);
   };
 
-  const handleImageFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFormError(null);
-
-    if (!ALLOWED_UPLOAD_TYPES.has(file.type)) {
-      setFormError('Only PNG, JPEG, WebP, or GIF banner images are allowed.');
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setFormError('Banner image must be 1 MB or smaller.');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const safe = sanitizeAdImageUrl(result);
-      if (!safe) {
-        setFormError('Could not validate uploaded image file.');
-        return;
-      }
-      setForm((prev) => ({
-        ...prev,
-        creativeType: 'image',
-        imageUrl: safe,
-        imageAlt: prev.imageAlt || file.name.replace(/\.[^.]+$/, ''),
-      }));
-    };
-    reader.onerror = () => {
-      setFormError('Failed to read selected image file.');
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSaveCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError(null);
-
-    if (form.name.trim().length < 2) {
-      setFormError('Ad unit name must be at least 2 characters.');
-      return;
-    }
-
-    const validation = validateAdCreativeInput({
-      creativeType: form.creativeType,
-      headlineEn: form.headlineEn,
-      imageUrl: form.imageUrl,
-      adCode: form.adCode,
-    });
-    if (!validation.valid) {
-      setFormError(validation.error || 'Please check the advertisement creative fields.');
-      return;
-    }
-
     setSubmitting(true);
+    setFormError(null);
     try {
       const url = editingAdId ? `/api/v1/admin/ads/${editingAdId}` : '/api/v1/admin/ads';
+      const payload = {
+        ...form,
+        startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : undefined,
+        endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : undefined,
+        codeHeight: normalizeAdCodeHeight(form.codeHeight, form.placement),
+      };
       const res = await fetch(url, {
         method: editingAdId ? 'PUT' : 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({
-          ...form,
-          codeHeight: normalizeAdCodeHeight(form.codeHeight, form.placement),
-        }),
+        body: JSON.stringify(payload),
       });
-      const payload = await res.json().catch(() => ({}));
+      const result = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFormError(payload.error || 'Failed to save advertisement placement.');
+        setFormError(result.error || 'Failed to save advertisement campaign.');
         return;
+      }
+      if (result.data) {
+        syncAdToFirestore(result.data).catch(() => {});
       }
       const wasEditing = Boolean(editingAdId);
       resetForm();
-      onToast(wasEditing ? 'Advertisement updated.' : 'Advertisement created.');
-      await onRefresh();
+      onToast(wasEditing ? 'Advertisement campaign updated.' : 'Advertisement campaign created.');
+      await refreshAll();
     } catch {
-      setFormError('Network error while saving advertisement.');
+      setFormError('Network error while saving campaign.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const startEdit = (ad: Advertisement) => {
-    setEditingAdId(ad.id);
-    setFormError(null);
-    setForm({
-      name: ad.name,
-      placement: ad.placement,
-      provider: ad.provider,
-      creativeType: ad.creativeType || 'text',
-      headlineEn: ad.headlineEn || '',
-      headlineHi: ad.headlineHi || '',
-      bodyEn: ad.bodyEn || '',
-      ctaEn: ad.ctaEn || 'Learn More',
-      targetUrl: ad.targetUrl || '/category/business-news',
-      slotCode: ad.slotCode || '',
-      imageUrl: ad.imageUrl || '',
-      imageAlt: ad.imageAlt || '',
-      adCode: ad.adCode || '',
-      codeHeight: normalizeAdCodeHeight(ad.codeHeight, ad.placement),
+  const handleLifecycleAction = async (
+    ad: Advertisement,
+    action: 'activate' | 'pause' | 'expire' | 'archive'
+  ) => {
+    const res = await fetch(`/api/v1/admin/ads/${ad.id}/status`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ action }),
     });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      onToast(payload.error || 'Unable to update campaign status.');
+      return;
+    }
+    if (payload.data) syncAdToFirestore(payload.data).catch(() => {});
+    onToast(`Campaign "${ad.name}" -> ${action}.`);
+    await refreshAll();
   };
 
-  const safePreviewImageUrl = sanitizeAdImageUrl(form.imageUrl);
-  const resolvedPreviewHeight = normalizeAdCodeHeight(form.codeHeight, form.placement);
+  const handleDuplicate = async (ad: Advertisement) => {
+    const res = await fetch(`/api/v1/admin/ads/${ad.id}/duplicate`, {
+      method: 'POST',
+      headers: authHeaders(),
+    });
+    if (res.ok) {
+      onToast(`Duplicated "${ad.name}" as draft.`);
+      await refreshAll();
+    }
+  };
+
+  const handleDelete = async (ad: Advertisement) => {
+    const res = await fetch(`/api/v1/admin/ads/${ad.id}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    if (res.ok) {
+      if (editingAdId === ad.id) resetForm();
+      onToast(`Deleted "${ad.name}".`);
+      await refreshAll();
+    }
+  };
+
+  const pendingCount = ads.filter(
+    (a) => a.approvalStatus === 'pending' || a.campaignStatus === 'pending_approval'
+  ).length;
+
+  const filteredCampaignList =
+    listStatusFilter === 'all'
+      ? ads
+      : ads.filter((a) => (a.campaignStatus || (a.active ? 'active' : 'paused')) === listStatusFilter);
+
+  const tabs: Array<{ id: AmsSubTab; label: string; icon: React.ReactNode }> = [
+    { id: 'overview', label: 'Analytics Overview', icon: <BarChart3 className="w-3.5 h-3.5" /> },
+    { id: 'campaigns', label: `Campaigns & Ads (${ads.length})`, icon: <Megaphone className="w-3.5 h-3.5" /> },
+    { id: 'placements', label: `Placements (${placements.length})`, icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+    {
+      id: 'advertisers',
+      label: `Advertisers & Billing${pendingCount > 0 ? ` (${pendingCount} pending)` : ''}`,
+      icon: <Building2 className="w-3.5 h-3.5" />,
+    },
+    { id: 'settings', label: 'Networks & Privacy', icon: <Settings2 className="w-3.5 h-3.5" /> },
+  ];
 
   return (
     <div className="space-y-6">
-      <form
-        onSubmit={handleSubmit}
-        className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-5 text-xs"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-bold text-sm text-neutral-950 dark:text-white">
-              {editingAdId ? 'Edit Advertisement Placement' : 'Create Advertisement Placement'}
-            </h2>
-            <p className="text-[11px] text-neutral-500 mt-0.5">
-              Choose Text Banner, Image Banner (URL, upload, or Media Library), or Custom Ad Code (Google AdSense / GAM / HTML).
-            </p>
-          </div>
-          {editingAdId && (
+      {/* AMS Sub-Navigation Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-3">
+        <div
+          role="tablist"
+          aria-label="Advertisement Management System Sections"
+          className="flex flex-wrap items-center gap-1.5 text-xs"
+        >
+          {tabs.map((tab) => (
             <button
+              key={tab.id}
               type="button"
-              onClick={resetForm}
-              className="px-3 py-1.5 border border-neutral-300 dark:border-neutral-700 font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-[#1A2131]"
+              role="tab"
+              aria-selected={subTab === tab.id}
+              onClick={() => setSubTab(tab.id)}
+              className={`px-3.5 py-2 inline-flex items-center gap-1.5 font-semibold border transition-colors ${
+                subTab === tab.id
+                  ? 'rgb-accent-bg border-transparent'
+                  : 'bg-white dark:bg-[#121722] border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 hover:border-neutral-400'
+              }`}
             >
-              Cancel Edit
+              {tab.icon}
+              <span>{tab.label}</span>
             </button>
-          )}
+          ))}
         </div>
 
-        {/* Creative Type Selector */}
-        <div className="space-y-1.5">
-          <span className="block text-[11px] font-semibold text-neutral-600 dark:text-neutral-400">
-            Creative Type
-          </span>
-          <div
-            role="tablist"
-            aria-label="Advertisement creative type"
-            className="inline-flex flex-wrap items-center gap-1 p-1 bg-neutral-100 dark:bg-[#0B0E14] border border-neutral-200 dark:border-neutral-800"
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() => {
+              setSubTab('campaigns');
+              setEditingAdId(null);
+              setForm(createEmptyCampaignForm());
+              setShowForm(true);
+            }}
+            className="h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-semibold rgb-accent-bg whitespace-nowrap"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={form.creativeType === 'text'}
-              onClick={() => {
-                setFormError(null);
-                setForm((p) => ({ ...p, creativeType: 'text' }));
-              }}
-              className={`px-3 py-1.5 inline-flex items-center gap-1.5 font-semibold transition-colors whitespace-nowrap ${
-                form.creativeType === 'text'
-                  ? 'rgb-accent-solid'
-                  : 'text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Text Banner</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={form.creativeType === 'image'}
-              onClick={() => {
-                setFormError(null);
-                setForm((p) => ({ ...p, creativeType: 'image' }));
-              }}
-              className={`px-3 py-1.5 inline-flex items-center gap-1.5 font-semibold transition-colors whitespace-nowrap ${
-                form.creativeType === 'image'
-                  ? 'rgb-accent-solid'
-                  : 'text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white'
-              }`}
-            >
-              <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Image Banner</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={form.creativeType === 'code'}
-              onClick={() => {
-                setFormError(null);
-                setForm((p) => ({
-                  ...p,
-                  creativeType: 'code',
-                  codeHeight: p.codeHeight || defaultAdCodeHeight(p.placement),
-                }));
-              }}
-              className={`px-3 py-1.5 inline-flex items-center gap-1.5 font-semibold transition-colors whitespace-nowrap ${
-                form.creativeType === 'code'
-                  ? 'rgb-accent-solid'
-                  : 'text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white'
-              }`}
-            >
-              <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Custom Ad Code</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Common Placement Metadata */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div className="space-y-1">
-            <label htmlFor="ad-unit-name" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-              Ad Unit Name *
-            </label>
-            <input
-              id="ad-unit-name"
-              required
-              placeholder="e.g. Header Leaderboard 728x90"
-              value={form.name}
-              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-              className="w-full h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="ad-placement" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-              Placement Slot
-            </label>
-            <select
-              id="ad-placement"
-              value={form.placement}
-              onChange={(e) => {
-                const nextPlacement = e.target.value as AdPlacement;
-                setForm((p) => ({
-                  ...p,
-                  placement: nextPlacement,
-                  codeHeight: defaultAdCodeHeight(nextPlacement),
-                }));
-              }}
-              className="w-full h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
-            >
-              <option value="header">Header</option>
-              <option value="sidebar">Sidebar</option>
-              <option value="in_article">In-Article</option>
-              <option value="homepage">Homepage</option>
-              <option value="video">Video</option>
-              <option value="footer">Footer</option>
-              <option value="mobile_sticky">Mobile Sticky</option>
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="ad-provider" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-              Ad Network / Provider
-            </label>
-            <select
-              id="ad-provider"
-              value={form.provider}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, provider: e.target.value as Advertisement['provider'] }))
-              }
-              className="w-full h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
-            >
-              <option value="adsense">Google AdSense</option>
-              <option value="gam">Google Ad Manager</option>
-              <option value="direct">Direct Sponsor</option>
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="ad-slot-code" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-              Slot Reference Code
-            </label>
-            <input
-              id="ad-slot-code"
-              placeholder="e.g. GAM-HDR-728x90"
-              value={form.slotCode}
-              onChange={(e) => setForm((p) => ({ ...p, slotCode: e.target.value }))}
-              className="w-full h-9 px-3 font-data bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-            />
-          </div>
-        </div>
-
-        {/* MODE 1: TEXT / NATIVE BANNER FIELDS */}
-        {form.creativeType === 'text' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="space-y-1 md:col-span-2">
-              <label htmlFor="ad-headline-en" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                Headline *
-              </label>
-              <input
-                id="ad-headline-en"
-                required
-                placeholder="Banner headline"
-                value={form.headlineEn}
-                onChange={(e) => setForm((p) => ({ ...p, headlineEn: e.target.value }))}
-                className="w-full h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="ad-cta" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                CTA Label
-              </label>
-              <input
-                id="ad-cta"
-                placeholder="Learn More"
-                value={form.ctaEn}
-                onChange={(e) => setForm((p) => ({ ...p, ctaEn: e.target.value }))}
-                className="w-full h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-              />
-            </div>
-            <div className="space-y-1 md:col-span-2">
-              <label htmlFor="ad-body-en" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                Supporting Description (Optional)
-              </label>
-              <input
-                id="ad-body-en"
-                placeholder="Short supporting line for sidebar or in-article cards"
-                value={form.bodyEn}
-                onChange={(e) => setForm((p) => ({ ...p, bodyEn: e.target.value }))}
-                className="w-full h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="ad-target-url" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                Click Destination URL
-              </label>
-              <input
-                id="ad-target-url"
-                placeholder="https://... or /category/business-news"
-                value={form.targetUrl}
-                onChange={(e) => setForm((p) => ({ ...p, targetUrl: e.target.value }))}
-                className="w-full h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-              />
-            </div>
-          </div>
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>New Ad Campaign</span>
+          </button>
         )}
+      </div>
 
-        {/* MODE 2: IMAGE BANNER FIELDS */}
-        {form.creativeType === 'image' && (
-          <div className="space-y-4 p-4 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-200 dark:border-neutral-800">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-              <div className="md:col-span-7 space-y-1">
-                <label htmlFor="ad-image-url" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                  Banner Image URL * (HTTPS, local path, or upload below)
-                </label>
-                <input
-                  id="ad-image-url"
-                  required
-                  placeholder="/src/assets/images/... or https://cdn.example.com/banner.jpg"
-                  value={form.imageUrl}
-                  onChange={(e) => setForm((p) => ({ ...p, imageUrl: e.target.value }))}
-                  className="w-full h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-                />
-              </div>
-              <div className="md:col-span-5 flex items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  id="ad-image-upload"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  onChange={handleImageFileUpload}
-                  className="sr-only"
-                />
-                <label
-                  htmlFor="ad-image-upload"
-                  className="h-9 px-3 inline-flex items-center gap-2 cursor-pointer border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#121722] hover:bg-neutral-100 dark:hover:bg-[#1A2131] font-semibold whitespace-nowrap"
-                >
-                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Upload Image (PNG/JPG/WebP)</span>
-                </label>
-                {form.imageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForm((p) => ({ ...p, imageUrl: '' }));
-                      if (fileInputRef.current) fileInputRef.current.value = '';
-                    }}
-                    className="h-9 px-2.5 text-neutral-500 hover:text-red-600 font-semibold"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
-            </div>
+      {/* SUB-TAB 1: ANALYTICS OVERVIEW */}
+      {subTab === 'overview' && (
+        <AmsOverviewTab
+          summary={summary}
+          filter={filters}
+          onFilterChange={setFilters}
+          onResetFilters={() => setFilters(DEFAULT_FILTERS)}
+          advertisers={advertisers}
+          placements={placements}
+          categories={categories}
+          loading={loadingDash}
+        />
+      )}
 
-            {/* Quick Pick from Newsroom Media Library */}
-            {media.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                  Or pick from Newsroom Media Library:
-                </p>
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  {media.slice(0, 8).map((asset) => {
-                    const selected = form.imageUrl === asset.url;
-                    return (
-                      <button
-                        key={asset.id}
-                        type="button"
-                        onClick={() =>
-                          setForm((p) => ({
-                            ...p,
-                            imageUrl: asset.url,
-                            imageAlt: p.imageAlt || asset.altEn || asset.title,
-                          }))
-                        }
-                        className={`shrink-0 flex items-center gap-2 p-1.5 pr-3 border text-left transition-colors ${
-                          selected
-                            ? 'rgb-accent-border bg-white dark:bg-[#161D2C]'
-                            : 'border-neutral-200 dark:border-neutral-800 bg-white/80 dark:bg-[#121722] hover:border-neutral-400'
-                        }`}
-                      >
-                        <img
-                          src={asset.url}
-                          alt={asset.altEn || asset.title}
-                          referrerPolicy="no-referrer"
-                          className="w-10 h-7 object-cover bg-neutral-200"
-                        />
-                        <span className="text-[11px] font-medium max-w-[120px] truncate">
-                          {asset.title}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <label htmlFor="ad-image-alt" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                  Image Alt Text
-                </label>
-                <input
-                  id="ad-image-alt"
-                  placeholder="Accessible description of the banner"
-                  value={form.imageAlt}
-                  onChange={(e) => setForm((p) => ({ ...p, imageAlt: e.target.value }))}
-                  className="w-full h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="ad-image-headline" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                  Optional Banner Caption
-                </label>
-                <input
-                  id="ad-image-headline"
-                  placeholder="Short caption shown below image (optional)"
-                  value={form.headlineEn}
-                  onChange={(e) => setForm((p) => ({ ...p, headlineEn: e.target.value }))}
-                  className="w-full h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="ad-image-target" className="block text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                  Click Destination URL
-                </label>
-                <input
-                  id="ad-image-target"
-                  placeholder="https://... or /category/business-news"
-                  value={form.targetUrl}
-                  onChange={(e) => setForm((p) => ({ ...p, targetUrl: e.target.value }))}
-                  className="w-full h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-300 dark:border-neutral-700 rgb-input-focus"
-                />
-              </div>
-            </div>
-
-            {safePreviewImageUrl && (
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold text-neutral-500">Live Banner Preview</p>
-                <div className="border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#121722] p-2 max-w-xl">
-                  <img
-                    src={safePreviewImageUrl}
-                    alt={form.imageAlt || form.name || 'Ad banner preview'}
-                    referrerPolicy="no-referrer"
-                    className="w-full max-h-40 object-cover block"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* MODE 3: CUSTOM AD CODE (ADSENSE / GAM / HTML) */}
-        {form.creativeType === 'code' && (
-          <div className="space-y-4 p-4 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-200 dark:border-neutral-800">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="ad-code-textarea" className="text-[11px] font-semibold text-neutral-700 dark:text-neutral-200">
-                Ad Code Snippet * (Google AdSense, Google Ad Manager GPT, or custom HTML/CSS banner)
-              </label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setForm((p) => ({
-                      ...p,
-                      adCode: SAMPLE_HTML_AD_CODE,
-                      headlineEn: p.headlineEn || 'Digital India Cloud & AI Summit 2026',
-                    }))
-                  }
-                  className="px-2.5 py-1 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#121722] hover:bg-neutral-100 dark:hover:bg-[#1A2131] font-semibold"
-                >
-                  Insert Sample HTML Banner
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowPreview((v) => !v)}
-                  className="px-2.5 py-1 inline-flex items-center gap-1 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#121722] font-semibold"
-                >
-                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{showPreview ? 'Hide Preview' : 'Show Preview'}</span>
-                </button>
-              </div>
-            </div>
-
-            <textarea
-              id="ad-code-textarea"
-              required
-              rows={6}
-              value={form.adCode}
-              onChange={(e) => setForm((p) => ({ ...p, adCode: e.target.value }))}
-              placeholder={'<!-- Paste Google AdSense <ins class="adsbygoogle">...</ins>, GAM tag, or custom HTML banner code -->'}
-              className="w-full p-3 font-data text-xs bg-white dark:bg-[#121722] border border-neutral-300 dark:border-neutral-700 rgb-input-focus leading-relaxed"
+      {/* SUB-TAB 2: CAMPAIGNS & ADS CRUD */}
+      {subTab === 'campaigns' && (
+        <div className="space-y-6">
+          {showForm && (
+            <AmsCampaignForm
+              editingAdId={editingAdId}
+              form={form}
+              setForm={setForm}
+              placements={placements}
+              categories={categories}
+              media={media}
+              submitting={submitting}
+              formError={formError}
+              setFormError={setFormError}
+              onSubmit={handleSaveCampaign}
+              onCancel={resetForm}
             />
+          )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="ad-code-height" className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
-                  Slot Height (px):
-                </label>
-                <input
-                  id="ad-code-height"
-                  type="number"
-                  min={60}
-                  max={600}
-                  value={form.codeHeight}
-                  onChange={(e) => setForm((p) => ({ ...p, codeHeight: Number(e.target.value) || 120 }))}
-                  className="w-20 h-8 px-2 font-data bg-white dark:bg-[#121722] border border-neutral-300 dark:border-neutral-700"
-                />
-                {[90, 140, 250, 320].map((preset) => (
+          {/* Status Filter Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {['all', 'active', 'scheduled', 'pending_approval', 'paused', 'expired', 'archived', 'rejected'].map(
+                (st) => (
                   <button
-                    key={preset}
+                    key={st}
                     type="button"
-                    onClick={() => setForm((p) => ({ ...p, codeHeight: preset }))}
-                    className={`px-2 py-1 text-[11px] font-data border ${
-                      form.codeHeight === preset
-                        ? 'rgb-accent-border rgb-accent-text font-semibold bg-white dark:bg-[#161D2C]'
-                        : 'border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400'
+                    onClick={() => setListStatusFilter(st)}
+                    className={`px-2.5 py-1 border font-semibold capitalize ${
+                      listStatusFilter === st
+                        ? 'rgb-accent-solid border-transparent'
+                        : 'bg-white dark:bg-[#121722] border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
                     }`}
                   >
-                    {preset}px
+                    {st.replace('_', ' ')}
                   </button>
-                ))}
-              </div>
-              <p className="text-[11px] text-neutral-500">
-                Runs inside an isolated sandboxed frame on live pages to protect reader sessions.
-              </p>
+                )
+              )}
             </div>
-
-            {showPreview && form.adCode.trim().length >= 5 && (
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold text-neutral-500">
-                  Sandboxed Live Preview ({resolvedPreviewHeight}px)
-                </p>
-                <div className="border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#121722] p-2">
-                  <iframe
-                    title="Advertisement Code Preview"
-                    srcDoc={buildSandboxedAdSrcDoc(form.adCode)}
-                    sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-                    referrerPolicy="no-referrer"
-                    width="100%"
-                    height={resolvedPreviewHeight}
-                    className="w-full border-0 block"
-                  />
-                </div>
-              </div>
+            {!showForm && canCreate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingAdId(null);
+                  setForm(createEmptyCampaignForm());
+                  setShowForm(true);
+                }}
+                className="text-xs font-semibold rgb-accent-text hover:underline"
+              >
+                + Open Campaign Builder
+              </button>
             )}
           </div>
-        )}
 
-        {formError && (
-          <p role="alert" className="text-xs font-semibold text-red-600 dark:text-red-400">
-            {formError}
-          </p>
-        )}
-
-        <div className="flex items-center justify-end gap-3 pt-1">
-          {editingAdId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="h-9 px-4 border border-neutral-300 dark:border-neutral-700 font-semibold text-neutral-700 dark:text-neutral-200"
-            >
-              Cancel
-            </button>
-          )}
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rgb-accent-bg h-9 px-5 font-semibold disabled:opacity-50"
-          >
-            {submitting
-              ? 'Saving...'
-              : editingAdId
-                ? 'Update Placement'
-                : 'Create Placement'}
-          </button>
-        </div>
-      </form>
-
-      {/* Active & Held Advertisement Placements List */}
-      <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
-        {ads.map((ad) => {
-          const mode = ad.creativeType || 'text';
-          const thumbUrl = mode === 'image' ? sanitizeAdImageUrl(ad.imageUrl) : '';
-          return (
-            <div key={ad.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 min-w-0">
-                {thumbUrl && (
-                  <img
-                    src={thumbUrl}
-                    alt={ad.imageAlt || ad.name}
-                    referrerPolicy="no-referrer"
-                    className="w-16 h-11 object-cover border border-neutral-200 dark:border-neutral-700 shrink-0"
-                  />
-                )}
-                <div className="space-y-0.5 min-w-0">
-                  <p className="font-semibold flex flex-wrap items-center gap-2 text-neutral-950 dark:text-white">
-                    <span>
-                      {ad.name} ({ad.placement})
-                    </span>
-                    <span className="font-data text-[10px] uppercase text-neutral-500">
-                      · {mode === 'image' ? 'IMAGE BANNER' : mode === 'code' ? `AD CODE (${ad.codeHeight || 160}px)` : 'TEXT BANNER'}
-                    </span>
-                    <span
-                      className={`font-data text-[10px] uppercase ${
-                        ad.active
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-amber-700 dark:text-amber-400'
-                      }`}
-                    >
-                      {ad.active ? 'ACTIVE' : 'ON HOLD'}
-                    </span>
+          {/* Inline Preview Drawer */}
+          {previewAd && (
+            <div className="bg-white dark:bg-[#121722] border-2 rgb-accent-border p-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <p className="font-bold text-neutral-950 dark:text-white">
+                  Preview: {previewAd.name} ({previewAd.placement})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPreviewAd(null)}
+                  aria-label="Close preview"
+                  className="p-1 text-neutral-500 hover:text-neutral-900 dark:hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {previewAd.creativeType === 'code' && previewAd.adCode ? (
+                <iframe
+                  title={`Preview ${previewAd.name}`}
+                  srcDoc={buildSandboxedAdSrcDoc(previewAd.adCode)}
+                  sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+                  referrerPolicy="no-referrer"
+                  width="100%"
+                  height={normalizeAdCodeHeight(previewAd.codeHeight, previewAd.placement)}
+                  className="w-full border border-neutral-200 dark:border-neutral-800 block"
+                />
+              ) : (
+                <div className="max-w-xl border border-neutral-200 dark:border-neutral-700 p-3 space-y-2">
+                  <p className="text-[10px] uppercase text-neutral-500">
+                    Advertisement · {previewAd.advertiserName || previewAd.provider.toUpperCase()}
                   </p>
-                  <p className="font-data text-neutral-500">
-                    {ad.provider.toUpperCase()} · {ad.slotCode} · {ad.impressions.toLocaleString()} impr ·{' '}
-                    {ad.clicks.toLocaleString()} clicks
-                  </p>
+                  {sanitizeAdImageUrl(previewAd.desktopImageUrl || previewAd.imageUrl) && (
+                    <img
+                      src={sanitizeAdImageUrl(previewAd.desktopImageUrl || previewAd.imageUrl)}
+                      alt={previewAd.imageAlt || previewAd.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full max-h-40 object-cover"
+                    />
+                  )}
+                  <p className="font-semibold text-sm text-neutral-950 dark:text-white">{previewAd.headlineEn}</p>
+                  {previewAd.bodyEn && <p className="text-neutral-600 dark:text-neutral-300">{previewAd.bodyEn}</p>}
+                  <p className="font-data text-[11px] text-neutral-500">Destination: {previewAd.targetUrl}</p>
                 </div>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => startEdit(ad)}
-                  className="font-semibold rgb-accent-text hover:underline"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await fetch(`/api/v1/admin/ads/${ad.id}`, {
-                      method: 'PUT',
-                      headers: authHeaders(),
-                      body: JSON.stringify({ active: !ad.active }),
-                    });
-                    onToast(ad.active ? 'Ad placement placed on hold.' : 'Ad placement resumed.');
-                    await onRefresh();
-                  }}
-                  className={`font-semibold hover:underline ${
-                    ad.active
-                      ? 'text-amber-700 dark:text-amber-400'
-                      : 'text-emerald-700 dark:text-emerald-400'
-                  }`}
-                >
-                  {ad.active ? 'Hold' : 'Resume'}
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await fetch(`/api/v1/admin/ads/${ad.id}`, {
-                      method: 'DELETE',
-                      headers: authHeaders(),
-                    });
-                    if (editingAdId === ad.id) resetForm();
-                    onToast('Ad placement deleted.');
-                    await onRefresh();
-                  }}
-                  className="text-red-600 font-semibold hover:underline"
-                >
-                  Delete
-                </button>
-              </div>
+              )}
             </div>
-          );
-        })}
-      </div>
+          )}
+
+          {/* Campaigns Inventory List */}
+          <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
+            {filteredCampaignList.length === 0 ? (
+              <p className="p-8 text-center text-neutral-500">
+                No advertisement campaigns match this status filter.
+              </p>
+            ) : (
+              filteredCampaignList.map((ad) => {
+                const status = ad.campaignStatus || (ad.active ? 'active' : 'paused');
+                const thumb = sanitizeAdImageUrl(ad.desktopImageUrl || ad.imageUrl);
+                const ctr = ad.impressions > 0 ? ((ad.clicks / ad.impressions) * 100).toFixed(2) : '0.00';
+
+                return (
+                  <div key={ad.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      {thumb && (
+                        <img
+                          src={thumb}
+                          alt={ad.imageAlt || ad.name}
+                          referrerPolicy="no-referrer"
+                          className="w-20 h-12 object-cover border border-neutral-200 dark:border-neutral-700 shrink-0"
+                        />
+                      )}
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-sm text-neutral-950 dark:text-white">
+                            {ad.name}
+                          </span>
+                          <span
+                            className={`font-data text-[10px] uppercase px-1.5 py-0.5 border ${
+                              status === 'active'
+                                ? 'border-emerald-300 text-emerald-700 dark:text-emerald-400'
+                                : status === 'pending_approval'
+                                  ? 'border-amber-300 text-amber-700 dark:text-amber-400'
+                                  : status === 'scheduled'
+                                    ? 'border-blue-300 text-blue-700 dark:text-blue-400'
+                                    : status === 'rejected'
+                                      ? 'border-red-300 text-red-700 dark:text-red-400'
+                                      : 'border-neutral-300 text-neutral-600 dark:text-neutral-400'
+                            }`}
+                          >
+                            {status.replace('_', ' ')}
+                          </span>
+                          <span className="font-data text-[10px] uppercase text-neutral-500">
+                            {ad.provider} · {ad.format || 'banner'} · {ad.placement}
+                          </span>
+                        </div>
+                        <p className="text-neutral-600 dark:text-neutral-400">
+                          {ad.advertiserName || 'Editorial'} · Campaign: {ad.campaignName || ad.name} · Priority{' '}
+                          <span className="font-data">{ad.priority ?? 60}</span>
+                        </p>
+                        <p className="font-data text-[11px] text-neutral-500 tabular-nums">
+                          {ad.impressions.toLocaleString()} impr · {ad.clicks.toLocaleString()} clicks · CTR {ctr}%
+                          {ad.budgetInr ? ` · Budget ₹${ad.budgetInr.toLocaleString()}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewAd(ad)}
+                        className="inline-flex items-center gap-1 font-semibold text-neutral-700 dark:text-neutral-200 hover:underline"
+                      >
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Preview</span>
+                      </button>
+
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingAdId(ad.id);
+                            setForm(adToCampaignFormValues(ad));
+                            setFormError(null);
+                            setShowForm(true);
+                          }}
+                          className="font-semibold rgb-accent-text hover:underline"
+                        >
+                          Edit
+                        </button>
+                      )}
+
+                      {canCreate && (
+                        <button
+                          type="button"
+                          onClick={() => handleDuplicate(ad)}
+                          className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-300 hover:underline"
+                        >
+                          <Copy className="w-3 h-3" aria-hidden="true" />
+                          <span>Duplicate</span>
+                        </button>
+                      )}
+
+                      {canApprove && status === 'pending_approval' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch(`/api/v1/admin/ads/${ad.id}/approval`, {
+                              method: 'POST',
+                              headers: authHeaders(),
+                              body: JSON.stringify({ decision: 'approve', activate: true }),
+                            });
+                            if (res.ok) {
+                              onToast(`Approved and activated "${ad.name}".`);
+                              await refreshAll();
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold hover:underline"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Approve</span>
+                        </button>
+                      )}
+
+                      {canPublish && status !== 'pending_approval' && (
+                        <>
+                          {status === 'active' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleLifecycleAction(ad, 'pause')}
+                              className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-semibold hover:underline"
+                            >
+                              <Pause className="w-3 h-3" aria-hidden="true" />
+                              <span>Pause</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleLifecycleAction(ad, 'activate')}
+                              className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold hover:underline"
+                            >
+                              <Play className="w-3 h-3" aria-hidden="true" />
+                              <span>Activate</span>
+                            </button>
+                          )}
+                          {status !== 'expired' && (
+                            <button
+                              type="button"
+                              onClick={() => handleLifecycleAction(ad, 'expire')}
+                              className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-400 hover:underline"
+                            >
+                              <Clock className="w-3 h-3" aria-hidden="true" />
+                              <span>Expire</span>
+                            </button>
+                          )}
+                          {status !== 'archived' && (
+                            <button
+                              type="button"
+                              onClick={() => handleLifecycleAction(ad, 'archive')}
+                              className="inline-flex items-center gap-1 text-neutral-600 dark:text-neutral-400 hover:underline"
+                            >
+                              <Archive className="w-3 h-3" aria-hidden="true" />
+                              <span>Archive</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(ad)}
+                          className="inline-flex items-center gap-1 text-red-600 font-semibold hover:underline"
+                        >
+                          <Trash2 className="w-3 h-3" aria-hidden="true" />
+                          <span>Delete</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SUB-TAB 3: 27 PLACEMENTS REGISTRY */}
+      {subTab === 'placements' && (
+        <AmsPlacementsTab
+          placements={placements}
+          canEditSettings={canSettings}
+          authHeaders={authHeaders}
+          onRefresh={refreshAll}
+          onToast={onToast}
+        />
+      )}
+
+      {/* SUB-TAB 4: DIRECT ADVERTISERS, APPROVAL QUEUE & GST BILLING */}
+      {subTab === 'advertisers' && (
+        <AmsAdvertisersTab
+          ads={ads}
+          advertisers={advertisers}
+          invoices={invoices}
+          canApprove={canApprove}
+          canBilling={canBilling}
+          authHeaders={authHeaders}
+          onRefresh={refreshAll}
+          onToast={onToast}
+        />
+      )}
+
+      {/* SUB-TAB 5: ADSENSE, GAM, ADMOB WEB & CONSENT SETTINGS */}
+      {subTab === 'settings' && (
+        <AmsSettingsTab
+          settings={adSettings}
+          canEditSettings={canSettings}
+          authHeaders={authHeaders}
+          onSaved={async (updated) => {
+            setAdSettings(updated);
+            syncAdSettingsToFirestore(updated).catch(() => {});
+            await refreshAll();
+          }}
+          onToast={onToast}
+        />
+      )}
     </div>
   );
 }

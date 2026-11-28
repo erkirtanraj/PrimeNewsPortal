@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { usePortal } from '../context/PortalContext';
 import { useDocumentSeo } from '../hooks/useDocumentSeo';
@@ -80,6 +80,9 @@ export function CategoryPage() {
         )}
       </header>
 
+      {/* Category Top Banner */}
+      <AdSlot placement="category_top_banner" categorySlug={slug} />
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-8 space-y-8">
           {paginated.length === 0 ? (
@@ -98,32 +101,39 @@ export function CategoryPage() {
             </div>
           ) : (
             <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
-              {paginated.map((article) => (
-                <article key={article.id} className="py-6 first:pt-0">
-                  <Link
-                    to={`/news/${article.categorySlug}/${article.slug}`}
-                    className="group grid grid-cols-1 sm:grid-cols-12 gap-6 items-start"
-                  >
-                    <div className="sm:col-span-5 aspect-[16/10] overflow-hidden bg-neutral-200 dark:bg-neutral-900">
-                      <EditorialImage
-                        src={article.featuredImage}
-                        alt={article.imageAlt || article.titleEn}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    </div>
-                    <div className="sm:col-span-7 space-y-2">
-                      <div className="text-xs text-neutral-500 dark:text-neutral-400 font-data">
-                        {article.authorName} · {new Date(article.publishedAt).toLocaleDateString()} · {article.readTimeMinutes} min
+              {paginated.map((article, idx) => (
+                <React.Fragment key={article.id}>
+                  <article className="py-6 first:pt-0">
+                    <Link
+                      to={`/news/${article.categorySlug}/${article.slug}`}
+                      className="group grid grid-cols-1 sm:grid-cols-12 gap-6 items-start"
+                    >
+                      <div className="sm:col-span-5 aspect-[16/10] overflow-hidden bg-neutral-200 dark:bg-neutral-900">
+                        <EditorialImage
+                          src={article.featuredImage}
+                          alt={article.imageAlt || article.titleEn}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
                       </div>
-                      <h2 className="font-editorial text-xl sm:text-2xl font-bold leading-snug text-neutral-950 dark:text-white group-hover:text-[#b91c1c] dark:group-hover:text-red-400">
-                        {lang === 'hi' ? article.titleHi : article.titleEn}
-                      </h2>
-                      <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed line-clamp-3">
-                        {lang === 'hi' ? article.summaryHi : article.summaryEn}
-                      </p>
+                      <div className="sm:col-span-7 space-y-2">
+                        <div className="text-xs text-neutral-500 dark:text-neutral-400 font-data">
+                          {article.authorName} · {new Date(article.publishedAt).toLocaleDateString()} · {article.readTimeMinutes} min
+                        </div>
+                        <h2 className="font-editorial text-xl sm:text-2xl font-bold leading-snug text-neutral-950 dark:text-white group-hover:text-[#b91c1c] dark:group-hover:text-red-400">
+                          {lang === 'hi' ? article.titleHi : article.titleEn}
+                        </h2>
+                        <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed line-clamp-3">
+                          {lang === 'hi' ? article.summaryHi : article.summaryEn}
+                        </p>
+                      </div>
+                    </Link>
+                  </article>
+                  {idx === 1 && (
+                    <div className="py-4">
+                      <AdSlot placement="category_between_cards" categorySlug={slug} />
                     </div>
-                  </Link>
-                </article>
+                  )}
+                </React.Fragment>
               ))}
             </div>
           )}
@@ -151,10 +161,13 @@ export function CategoryPage() {
               </button>
             </nav>
           )}
+
+          {/* Category Footer Banner */}
+          <AdSlot placement="category_footer" categorySlug={slug} />
         </div>
 
         <aside className="lg:col-span-4 space-y-8">
-          <AdSlot placement="sidebar" />
+          <AdSlot placement="category_sidebar" categorySlug={slug} />
           <div className="border-t border-neutral-200 dark:border-neutral-800 pt-5 space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
               {lang === 'hi' ? 'अन्य श्रेणियाँ' : 'Explore All Desks'}

@@ -3,9 +3,11 @@ import { Link, useLocation } from 'react-router-dom';
 import { usePortal } from '../context/PortalContext';
 import { resolvePageTheme } from '../lib/page-theme';
 import { Header } from './Header';
+import { ConsentBanner } from './ConsentBanner';
+import { AdSlot } from './AdSlot';
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { lang, settings, categories } = usePortal();
+  const { lang, settings, categories, setConsentModalOpen } = usePortal();
   const location = useLocation();
 
   const isAdminRoute = location.pathname.startsWith('/admin');
@@ -88,6 +90,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <li><Link to="/page/privacy-policy" className="rgb-hover-accent transition-colors">{lang === 'hi' ? 'गोपनीयता नीति' : 'Privacy Policy'}</Link></li>
               <li><Link to="/page/terms" className="rgb-hover-accent transition-colors">{lang === 'hi' ? 'नियम व शर्तें' : 'Terms & Conditions'}</Link></li>
               <li><Link to="/page/advertiser-disclosure" className="rgb-hover-accent transition-colors">{lang === 'hi' ? 'विज्ञापन प्रकटीकरण' : 'Advertiser Disclosure'}</Link></li>
+              <li><Link to="/advertise" className="font-semibold rgb-accent-text hover:underline">{lang === 'hi' ? 'हमारे साथ विज्ञापन दें' : 'Advertise With Us'}</Link></li>
             </ul>
           </div>
         </div>
@@ -95,7 +98,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="border-t border-neutral-200 dark:border-neutral-800">
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-500 dark:text-neutral-400">
             <p>© {new Date().getFullYear()} {settings.brandNameEn}. All rights reserved.</p>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setConsentModalOpen(true)}
+                className="rgb-hover-accent transition-colors font-medium"
+              >
+                {lang === 'hi' ? 'गोपनीयता व विज्ञापन विकल्प' : 'Privacy & Ad Choices'}
+              </button>
               <a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" className="rgb-hover-accent transition-colors">Sitemap</a>
               <a href="/sitemap-news.xml" target="_blank" rel="noopener noreferrer" className="rgb-hover-accent transition-colors">News Sitemap</a>
               <a href="/robots.txt" target="_blank" rel="noopener noreferrer" className="rgb-hover-accent transition-colors">Robots</a>
@@ -104,6 +114,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </footer>
+
+      {/* Mobile Bottom Sticky Ad Slot (<= 64px, dismissible, mobile only) */}
+      <AdSlot placement="mobile_bottom_sticky" />
+
+      {/* Privacy & Ad Consent Banner */}
+      <ConsentBanner />
     </div>
   );
 }

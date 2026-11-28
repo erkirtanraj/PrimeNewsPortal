@@ -306,7 +306,7 @@ export function buildNewsArticleJsonLd(
 
   return {
     '@context': 'https://schema.org',
-    '@type': 'NewsArticle',
+    '@type': article.isSponsored ? 'Article' : 'NewsArticle',
     mainEntityOfPage: {
       '@type': 'WebPage',
       '@id': canonicalUrl,
@@ -317,14 +317,22 @@ export function buildNewsArticleJsonLd(
     datePublished: article.publishedAt,
     dateModified: article.updatedAt,
     author: {
-      '@type': 'Person',
-      name: article.authorName,
-      jobTitle: article.authorRole,
+      '@type': article.isSponsored ? 'Organization' : 'Person',
+      name: article.isSponsored ? (article.sponsorName || article.authorName) : article.authorName,
+      ...(article.isSponsored ? {} : { jobTitle: article.authorRole }),
     },
     publisher: {
       '@type': 'NewsMediaOrganization',
       name: settings.brandNameEn,
     },
+    ...(article.isSponsored && article.sponsorName
+      ? {
+          sponsor: {
+            '@type': 'Organization',
+            name: article.sponsorName,
+          },
+        }
+      : {}),
     articleSection: article.categorySlug,
     keywords: article.tags.join(', '),
     inLanguage: lang === 'hi' ? 'hi-IN' : 'en-IN',

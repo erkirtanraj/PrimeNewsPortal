@@ -24,10 +24,12 @@ import { EditorialImage } from '../components/EditorialImage';
 import { AdSlot } from '../components/AdSlot';
 import type { Article, CommentItem } from '../types/news';
 
-function renderRichBody(body: string, fontScale: number) {
+function renderRichBody(body: string, fontScale: number, categorySlug?: string) {
   const blocks = body.split(/\n\n+/);
   const textSizeClass =
     fontScale === 0 ? 'text-sm leading-relaxed' : fontScale === 2 ? 'text-lg leading-loose' : 'text-base leading-relaxed';
+  const nonEmptyCount = blocks.filter((b) => b.trim().length > 0).length;
+  const insertAfterIndex = nonEmptyCount >= 4 ? 2 : 1;
 
   return blocks.map((rawBlock, index) => {
     const block = rawBlock.trim();
@@ -113,16 +115,20 @@ function renderRichBody(body: string, fontScale: number) {
 
     const isLeadParagraph = index === 0;
     return (
-      <p
-        key={index}
-        className={`text-neutral-800 dark:text-neutral-200 ${textSizeClass} ${
-          isLeadParagraph
-            ? 'first-letter:font-editorial first-letter:text-5xl first-letter:font-bold first-letter:float-left first-letter:mr-3 first-letter:leading-none first-letter:text-neutral-950 dark:first-letter:text-white'
-            : ''
-        }`}
-      >
-        {block}
-      </p>
+      <React.Fragment key={index}>
+        <p
+          className={`text-neutral-800 dark:text-neutral-200 ${textSizeClass} ${
+            isLeadParagraph
+              ? 'first-letter:font-editorial first-letter:text-5xl first-letter:font-bold first-letter:float-left first-letter:mr-3 first-letter:leading-none first-letter:text-neutral-950 dark:first-letter:text-white'
+              : ''
+          }`}
+        >
+          {block}
+        </p>
+        {index === insertAfterIndex && (
+          <AdSlot placement="article_between_paragraphs" categorySlug={categorySlug} className="my-6" />
+        )}
+      </React.Fragment>
     );
   });
 }
@@ -354,6 +360,9 @@ export function ArticlePage() {
 
   return (
     <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8">
+      {/* Above Article Headline Placement */}
+      <AdSlot placement="article_above_headline" categorySlug={article.categorySlug} className="mb-6" />
+
       {/* Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
         <Link to="/" className="rgb-hover-accent transition-colors">{lang === 'hi' ? 'होम' : 'Home'}</Link>
@@ -368,6 +377,38 @@ export function ArticlePage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
         {/* Main Editorial Reading Column (8 cols) */}
         <article className="lg:col-span-8 space-y-6">
+          {/* Distinct Sponsored Content Disclosure Banner (strict editorial separation) */}
+          {article.isSponsored && (
+            <aside
+              aria-label={lang === 'hi' ? 'प्रायोजित सामग्री प्रकटीकरण' : 'Sponsored Content Disclosure'}
+              className="border-2 border-amber-400/80 dark:border-amber-600/70 bg-amber-50/90 dark:bg-amber-950/35 px-5 py-4 space-y-1.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
+                  {lang === 'hi' ? 'प्रायोजित पार्टनर सामग्री' : 'Sponsored Partner Feature'}
+                  {article.sponsorName ? ` · ${article.sponsorName}` : ''}
+                </span>
+                {article.sponsorUrl && (
+                  <a
+                    href={article.sponsorUrl}
+                    target="_blank"
+                    rel="sponsored noopener noreferrer"
+                    className="text-xs font-semibold text-amber-900 dark:text-amber-200 underline hover:opacity-80"
+                  >
+                    {lang === 'hi' ? 'पार्टनर वेबसाइट देखें' : 'Visit Partner Site'}
+                  </a>
+                )}
+              </div>
+              <p className="text-xs text-amber-950/90 dark:text-amber-100/90 leading-relaxed">
+                {lang === 'hi'
+                  ? article.sponsorDisclaimerHi ||
+                    'यह एक प्रायोजित सामग्री है जिसे व्यावसायिक साझेदार के सहयोग से प्रस्तुत किया गया है। समाचार सेतु का संपादकीय डेस्क इसके निर्माण में शामिल नहीं है।'
+                  : article.sponsorDisclaimerEn ||
+                    'This is a paid partner feature produced with a commercial sponsor. Samachar Setu newsroom editors were not involved in its creation.'}
+              </p>
+            </aside>
+          )}
+
           <header className="rgb-page-masthead p-6 sm:p-7 space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
               <Link
@@ -538,11 +579,16 @@ export function ArticlePage() {
             </button>
           </div>
 
-          {/* Article Body (65-75ch optimal reading measure) */}
-          <div className="max-w-[70ch] space-y-5">{renderRichBody(body, fontScale)}</div>
+          {/* Below Headline Placement */}
+          <AdSlot placement="article_below_headline" categorySlug={article.categorySlug} />
 
-          {/* Non-intrusive In-Article Ad Placement */}
-          <AdSlot placement="in_article" className="my-8" />
+          {/* Article Body (65-75ch optimal reading measure) */}
+          <div className="max-w-[70ch] space-y-5">
+            {renderRichBody(body, fontScale, article.categorySlug)}
+          </div>
+
+          {/* Non-intrusive After-Content Ad Placement */}
+          <AdSlot placement="article_after_content" categorySlug={article.categorySlug} className="my-8" />
 
           {/* Tags as clean unboxed typographic links */}
           {article.tags.length > 0 && (
@@ -566,13 +612,19 @@ export function ArticlePage() {
             </div>
           )}
 
-          {/* Author Bio Box */}
+          {/* Author / Commercial Partner Attribution Box */}
           <div className="border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#121722] p-5 space-y-1.5">
             <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-              {lang === 'hi' ? 'रिपोर्टर परिचय' : 'About the Correspondent'}
+              {article.isSponsored
+                ? lang === 'hi'
+                  ? 'व्यावसायिक पार्टनर विवरण'
+                  : 'Commercial Partner Attribution'
+                : lang === 'hi'
+                  ? 'रिपोर्टर परिचय'
+                  : 'About the Correspondent'}
             </p>
             <p className="font-editorial text-lg font-bold text-neutral-950 dark:text-white">
-              {article.authorName}
+              {article.isSponsored && article.sponsorName ? article.sponsorName : article.authorName}
             </p>
             <p className="text-xs text-neutral-600 dark:text-neutral-400">
               {article.authorBio || `${article.authorRole} reporting for ${settings.brandNameEn}.`}
@@ -722,7 +774,7 @@ export function ArticlePage() {
 
         {/* Sidebar (4 cols) */}
         <aside className="lg:col-span-4 space-y-8 no-print">
-          <AdSlot placement="sidebar" />
+          <AdSlot placement="article_sidebar" categorySlug={article.categorySlug} />
 
           {related.length > 0 && (
             <div className="border-t border-neutral-200 dark:border-neutral-800 pt-5 space-y-4">
@@ -745,6 +797,7 @@ export function ArticlePage() {
                   </Link>
                 ))}
               </div>
+              <AdSlot placement="article_related_section" categorySlug={article.categorySlug} />
             </div>
           )}
 
@@ -771,6 +824,9 @@ export function ArticlePage() {
           </div>
         </aside>
       </div>
+
+      {/* Article Footer Placement */}
+      <AdSlot placement="article_footer" categorySlug={article.categorySlug} className="mt-10" />
     </div>
   );
 }
