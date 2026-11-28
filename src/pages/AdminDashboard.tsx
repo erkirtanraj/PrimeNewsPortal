@@ -22,7 +22,6 @@ import {
   Radio,
   Settings,
   Shield,
-  Trash2,
   Users,
   Video,
   Zap,
@@ -173,15 +172,37 @@ export function AdminDashboard() {
     focusKeyword: '',
   });
 
-  // Quick-add form states for other modules
+  // Quick-add & edit form states for all CMS modules
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [newCat, setNewCat] = useState({ nameEn: '', nameHi: '', descriptionEn: '', isRegional: false });
+
+  const [editingBreakingId, setEditingBreakingId] = useState<string | null>(null);
   const [newBreaking, setNewBreaking] = useState({ headlineEn: '', headlineHi: '', priority: 1, expiresInHours: 24, articleSlug: '' });
+
+  const [editingLiveEventId, setEditingLiveEventId] = useState<string | null>(null);
   const [newLiveEvent, setNewLiveEvent] = useState({ titleEn: '', titleHi: '', summaryEn: '', categorySlug: 'politics' });
+
+  const [editingLiveUpdateId, setEditingLiveUpdateId] = useState<string | null>(null);
   const [newLiveUpdate, setNewLiveUpdate] = useState({ eventId: '', headlineEn: '', headlineHi: '', bodyEn: '', isKeyUpdate: true });
+
+  const [editingVideoId, setEditingVideoId] = useState<string | null>(null);
   const [newVideo, setNewVideo] = useState({ titleEn: '', titleHi: '', categorySlug: 'video-news', youtubeId: 'jfKfPfyJRdk', durationSeconds: 240, isShort: false });
+
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editCommentDraft, setEditCommentDraft] = useState<{ content: string; status: CommentItem['status'] }>({
+    content: '',
+    status: 'approved',
+  });
+
+  const [editingAdId, setEditingAdId] = useState<string | null>(null);
   const [newAd, setNewAd] = useState({ name: '', placement: 'sidebar', provider: 'adsense', headlineEn: '', targetUrl: '/category/business-news' });
+
+  const [editingMediaId, setEditingMediaId] = useState<string | null>(null);
   const [newMedia, setNewMedia] = useState({ title: '', url: '', folder: 'general', credit: 'Samachar Setu' });
+
+  const [editingRedirectId, setEditingRedirectId] = useState<string | null>(null);
   const [newRedirect, setNewRedirect] = useState({ fromPath: '', toPath: '', statusCode: 301 });
+
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings | null>(null);
 
   const showToast = (msg: string) => {
@@ -435,21 +456,39 @@ export function AdminDashboard() {
 
   const handleArticleAction = async (
     id: string,
-    action: 'delete' | 'duplicate' | 'publish' | 'archive'
+    action: 'delete' | 'duplicate' | 'publish' | 'hold' | 'archive'
   ) => {
     if (action === 'delete') {
-      await fetch(`/api/v1/admin/articles/${id}`, { method: 'DELETE', headers: authHeaders() });
+      const res = await fetch(`/api/v1/admin/articles/${id}`, { method: 'DELETE', headers: authHeaders() });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Unable to delete article.');
+        return;
+      }
       showToast('Article deleted.');
     } else if (action === 'duplicate') {
       await fetch(`/api/v1/admin/articles/${id}/duplicate`, { method: 'POST', headers: authHeaders() });
       showToast('Article duplicated as draft.');
     } else {
-      await fetch(`/api/v1/admin/articles/${id}`, {
+      const nextStatus: ArticleStatus =
+        action === 'publish' ? 'published' : action === 'hold' ? 'on_hold' : 'archived';
+      const res = await fetch(`/api/v1/admin/articles/${id}`, {
         method: 'PUT',
         headers: authHeaders(),
-        body: JSON.stringify({ status: action === 'publish' ? 'published' : 'archived' }),
+        body: JSON.stringify({ status: nextStatus }),
       });
-      showToast(action === 'publish' ? 'Article published live.' : 'Article archived.');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Unable to update article status.');
+        return;
+      }
+      showToast(
+        action === 'publish'
+          ? 'Article published live.'
+          : action === 'hold'
+            ? 'Article placed on hold.'
+            : 'Article archived.'
+      );
     }
     await Promise.all([loadOverview(), refreshCatalog()]);
   };
@@ -853,6 +892,7 @@ export function AdminDashboard() {
                           >
                             <option value="draft">Draft</option>
                             <option value="in_review">In Review</option>
+                            <option value="on_hold">On Hold</option>
                             <option value="approved" disabled={!canPublishArticle}>Approved{!canPublishArticle ? ' (Publish perm req.)' : ''}</option>
                             <option value="scheduled" disabled={!canPublishArticle}>Scheduled{!canPublishArticle ? ' (Publish perm req.)' : ''}</option>
                             <option value="published" disabled={!canPublishArticle}>Published{!canPublishArticle ? ' (Publish perm req.)' : ''}</option>
@@ -1024,7 +1064,7 @@ export function AdminDashboard() {
                           type="submit"
                           className="px-5 py-2.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b]"
                         >
-                          {editingArticleId ? 'Save Changes' : 'Save & Publish Article'}
+                          {editingArticleId ? 'Update Article' : 'Save & Publish Article'}
                         </button>
                       </div>
                     </form>
@@ -1053,32 +1093,45 @@ export function AdminDashboard() {
                                   className={
                                     art.status === 'published'
                                       ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
-                                      : art.status === 'scheduled'
+                                      : art.status === 'on_hold'
                                         ? 'text-amber-700 dark:text-amber-400 font-semibold'
-                                        : 'text-neutral-500'
+                                        : art.status === 'scheduled'
+                                          ? 'text-blue-700 dark:text-blue-400 font-semibold'
+                                          : 'text-neutral-500'
                                   }
                                 >
-                                  {art.status}
+                                  {art.status === 'on_hold' ? 'ON HOLD' : art.status}
                                 </span>
                               </td>
                               <td className="px-4 py-3 text-right font-data tabular-nums">{art.views.toLocaleString()}</td>
-                              <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                              <td className="px-4 py-3 text-right whitespace-nowrap space-x-2.5">
                                 <button type="button" onClick={() => openEditArticle(art)} className="text-[#b91c1c] font-semibold hover:underline">
                                   Edit
                                 </button>
+                                {art.status === 'on_hold' ? (
+                                  canPublishArticle && (
+                                    <button type="button" onClick={() => handleArticleAction(art.id, 'publish')} className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline">
+                                      Resume
+                                    </button>
+                                  )
+                                ) : (
+                                  <button type="button" onClick={() => handleArticleAction(art.id, 'hold')} className="text-amber-700 dark:text-amber-400 font-semibold hover:underline">
+                                    Hold
+                                  </button>
+                                )}
+                                {art.status !== 'published' && art.status !== 'on_hold' && canPublishArticle && (
+                                  <button type="button" onClick={() => handleArticleAction(art.id, 'publish')} className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline">
+                                    Publish
+                                  </button>
+                                )}
                                 {canCreateArticle && (
                                   <button type="button" onClick={() => handleArticleAction(art.id, 'duplicate')} aria-label={`Duplicate ${art.titleEn}`} className="text-neutral-600 dark:text-neutral-400 hover:underline">
                                     <Copy className="w-3.5 h-3.5 inline" />
                                   </button>
                                 )}
-                                {art.status !== 'published' && canPublishArticle && (
-                                  <button type="button" onClick={() => handleArticleAction(art.id, 'publish')} className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline">
-                                    Publish
-                                  </button>
-                                )}
                                 {canDeleteArticle && (
-                                  <button type="button" onClick={() => handleArticleAction(art.id, 'delete')} aria-label={`Delete ${art.titleEn}`} className="text-red-600 hover:underline">
-                                    <Trash2 className="w-3.5 h-3.5 inline" />
+                                  <button type="button" onClick={() => handleArticleAction(art.id, 'delete')} aria-label={`Delete ${art.titleEn}`} className="text-red-600 font-semibold hover:underline">
+                                    Delete
                                   </button>
                                 )}
                               </td>
@@ -1097,20 +1150,43 @@ export function AdminDashboard() {
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      const res = await fetch('/api/v1/admin/categories', {
-                        method: 'POST',
+                      const url = editingCatId
+                        ? `/api/v1/admin/categories/${editingCatId}`
+                        : '/api/v1/admin/categories';
+                      const res = await fetch(url, {
+                        method: editingCatId ? 'PUT' : 'POST',
                         headers: authHeaders(),
                         body: JSON.stringify(newCat),
                       });
                       if (res.ok) {
+                        setEditingCatId(null);
                         setNewCat({ nameEn: '', nameHi: '', descriptionEn: '', isRegional: false });
-                        showToast('Category added.');
+                        showToast(editingCatId ? 'Category updated.' : 'Category added.');
                         await Promise.all([loadOverview(), refreshCatalog()]);
+                      } else {
+                        const err = await res.json().catch(() => ({}));
+                        showToast(err.error || 'Failed to save category.');
                       }
                     }}
                     className="lg:col-span-4 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3 h-fit"
                   >
-                    <h2 className="font-bold text-sm">Add News Category / State Desk</h2>
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-bold text-sm">
+                        {editingCatId ? 'Edit Category / State Desk' : 'Add News Category / State Desk'}
+                      </h2>
+                      {editingCatId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCatId(null);
+                            setNewCat({ nameEn: '', nameHi: '', descriptionEn: '', isRegional: false });
+                          }}
+                          className="text-xs text-neutral-500 hover:text-neutral-900"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                     <input required placeholder="English Name (e.g. Madhya Pradesh News)" value={newCat.nameEn} onChange={(e) => setNewCat((p) => ({ ...p, nameEn: e.target.value }))} className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
                     <input placeholder="Hindi Name (e.g. मध्य प्रदेश)" value={newCat.nameHi} onChange={(e) => setNewCat((p) => ({ ...p, nameHi: e.target.value }))} className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
                     <input placeholder="SEO Description" value={newCat.descriptionEn} onChange={(e) => setNewCat((p) => ({ ...p, descriptionEn: e.target.value }))} className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
@@ -1118,29 +1194,80 @@ export function AdminDashboard() {
                       <input type="checkbox" checked={newCat.isRegional} onChange={(e) => setNewCat((p) => ({ ...p, isRegional: e.target.checked }))} className="accent-[#b91c1c]" />
                       <span>Regional State Desk</span>
                     </label>
-                    <button type="submit" className="w-full h-9 text-xs font-semibold text-white bg-[#b91c1c]">Create Category</button>
+                    <button type="submit" className="w-full h-9 text-xs font-semibold text-white bg-[#b91c1c]">
+                      {editingCatId ? 'Update Category' : 'Create Category'}
+                    </button>
                   </form>
 
                   <div className="lg:col-span-8 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
-                    {data.categories.map((cat) => (
-                      <div key={cat.id} className="px-4 py-3 flex items-center justify-between gap-3">
-                        <div>
-                          <p className="font-semibold">{cat.nameEn} · {cat.nameHi}</p>
-                          <p className="font-data text-[11px] text-neutral-500">/{cat.slug} {cat.isRegional ? '· Regional Desk' : ''}</p>
+                    {data.categories.map((cat) => {
+                      const isHeld = cat.active === false;
+                      return (
+                        <div key={cat.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-semibold flex items-center gap-2">
+                              <span>{cat.nameEn} · {cat.nameHi}</span>
+                              {isHeld && (
+                                <span className="font-data text-[10px] uppercase text-amber-700 dark:text-amber-400">
+                                  ON HOLD
+                                </span>
+                              )}
+                            </p>
+                            <p className="font-data text-[11px] text-neutral-500">
+                              /{cat.slug} {cat.isRegional ? '· Regional Desk' : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCatId(cat.id);
+                                setNewCat({
+                                  nameEn: cat.nameEn,
+                                  nameHi: cat.nameHi,
+                                  descriptionEn: cat.descriptionEn,
+                                  isRegional: cat.isRegional,
+                                });
+                              }}
+                              className="font-semibold text-[#b91c1c] hover:underline"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/categories/${cat.id}`, {
+                                  method: 'PUT',
+                                  headers: authHeaders(),
+                                  body: JSON.stringify({ active: isHeld }),
+                                });
+                                showToast(isHeld ? 'Category resumed.' : 'Category placed on hold.');
+                                await Promise.all([loadOverview(), refreshCatalog()]);
+                              }}
+                              className={`font-semibold hover:underline ${
+                                isHeld
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {isHeld ? 'Resume' : 'Hold'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/categories/${cat.id}`, { method: 'DELETE', headers: authHeaders() });
+                                if (editingCatId === cat.id) setEditingCatId(null);
+                                showToast('Category deleted.');
+                                await Promise.all([loadOverview(), refreshCatalog()]);
+                              }}
+                              className="text-red-600 font-semibold hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await fetch(`/api/v1/admin/categories/${cat.id}`, { method: 'DELETE', headers: authHeaders() });
-                            showToast('Category deleted.');
-                            await Promise.all([loadOverview(), refreshCatalog()]);
-                          }}
-                          className="text-red-600 hover:underline"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1151,20 +1278,40 @@ export function AdminDashboard() {
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      const res = await fetch('/api/v1/admin/breaking', {
-                        method: 'POST',
+                      const url = editingBreakingId
+                        ? `/api/v1/admin/breaking/${editingBreakingId}`
+                        : '/api/v1/admin/breaking';
+                      const res = await fetch(url, {
+                        method: editingBreakingId ? 'PUT' : 'POST',
                         headers: authHeaders(),
                         body: JSON.stringify(newBreaking),
                       });
                       if (res.ok) {
+                        setEditingBreakingId(null);
                         setNewBreaking({ headlineEn: '', headlineHi: '', priority: 1, expiresInHours: 24, articleSlug: '' });
-                        showToast('Breaking ticker broadcast via SSE!');
+                        showToast(editingBreakingId ? 'Breaking alert updated!' : 'Breaking ticker broadcast via SSE!');
                         await Promise.all([loadOverview(), refreshCatalog()]);
                       }
                     }}
                     className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3"
                   >
-                    <h2 className="font-bold text-sm">Push Real-Time Breaking News Alert</h2>
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-bold text-sm">
+                        {editingBreakingId ? 'Edit Breaking News Alert' : 'Push Real-Time Breaking News Alert'}
+                      </h2>
+                      {editingBreakingId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingBreakingId(null);
+                            setNewBreaking({ headlineEn: '', headlineHi: '', priority: 1, expiresInHours: 24, articleSlug: '' });
+                          }}
+                          className="text-xs text-neutral-500 hover:text-neutral-900"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <input required placeholder="Breaking Headline (English)" value={newBreaking.headlineEn} onChange={(e) => setNewBreaking((p) => ({ ...p, headlineEn: e.target.value }))} className="h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
                       <input placeholder="Breaking Headline (Hindi)" value={newBreaking.headlineHi} onChange={(e) => setNewBreaking((p) => ({ ...p, headlineHi: e.target.value }))} className="h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
@@ -1178,18 +1325,47 @@ export function AdminDashboard() {
                         Auto-expire (hrs):
                         <input type="number" min={1} max={168} value={newBreaking.expiresInHours} onChange={(e) => setNewBreaking((p) => ({ ...p, expiresInHours: Number(e.target.value) }))} className="w-20 h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
                       </label>
-                      <button type="submit" className="h-9 px-4 font-semibold text-white bg-[#b91c1c]">Broadcast Breaking Alert</button>
+                      <button type="submit" className="h-9 px-4 font-semibold text-white bg-[#b91c1c]">
+                        {editingBreakingId ? 'Update Breaking Alert' : 'Broadcast Breaking Alert'}
+                      </button>
                     </div>
                   </form>
 
                   <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
                     {data.breakingNews.map((item) => (
-                      <div key={item.id} className="p-4 flex items-center justify-between gap-4">
-                        <div className="space-y-1">
-                          <p className="font-semibold">P{item.priority} · {item.headlineEn}</p>
+                      <div key={item.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
+                        <div className="space-y-1 min-w-0">
+                          <p className="font-semibold flex items-center gap-2">
+                            <span>P{item.priority} · {item.headlineEn}</span>
+                            <span
+                              className={`font-data text-[10px] uppercase ${
+                                item.active
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {item.active ? 'LIVE' : 'ON HOLD'}
+                            </span>
+                          </p>
                           <p className="text-neutral-500 font-data">Expires: {new Date(item.expiresAt).toLocaleString()}</p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingBreakingId(item.id);
+                              setNewBreaking({
+                                headlineEn: item.headlineEn,
+                                headlineHi: item.headlineHi,
+                                priority: item.priority,
+                                expiresInHours: 24,
+                                articleSlug: item.articleSlug || '',
+                              });
+                            }}
+                            className="font-semibold text-[#b91c1c] hover:underline"
+                          >
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={async () => {
@@ -1198,19 +1374,26 @@ export function AdminDashboard() {
                                 headers: authHeaders(),
                                 body: JSON.stringify({ active: !item.active }),
                               });
+                              showToast(item.active ? 'Breaking alert placed on hold.' : 'Breaking alert resumed.');
                               await Promise.all([loadOverview(), refreshCatalog()]);
                             }}
-                            className="font-semibold text-[#b91c1c] hover:underline"
+                            className={`font-semibold hover:underline ${
+                              item.active
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
+                            }`}
                           >
-                            {item.active ? 'Pause' : 'Activate'}
+                            {item.active ? 'Hold' : 'Resume'}
                           </button>
                           <button
                             type="button"
                             onClick={async () => {
                               await fetch(`/api/v1/admin/breaking/${item.id}`, { method: 'DELETE', headers: authHeaders() });
+                              if (editingBreakingId === item.id) setEditingBreakingId(null);
+                              showToast('Breaking alert deleted.');
                               await Promise.all([loadOverview(), refreshCatalog()]);
                             }}
-                            className="text-red-600 hover:underline"
+                            className="text-red-600 font-semibold hover:underline"
                           >
                             Delete
                           </button>
@@ -1224,83 +1407,283 @@ export function AdminDashboard() {
               {/* 5. LIVE BLOG */}
               {activeTab === 'live' && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (!newLiveUpdate.eventId) return;
-                      const res = await fetch(`/api/v1/admin/live/${newLiveUpdate.eventId}/updates`, {
-                        method: 'POST',
-                        headers: authHeaders(),
-                        body: JSON.stringify(newLiveUpdate),
-                      });
-                      if (res.ok) {
-                        setNewLiveUpdate((p) => ({ ...p, headlineEn: '', headlineHi: '', bodyEn: '' }));
-                        showToast('Timestamped live update published!');
-                        await Promise.all([loadOverview(), refreshCatalog()]);
-                      }
-                    }}
-                    className="lg:col-span-6 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3"
-                  >
-                    <h2 className="font-bold text-sm">Push Timestamped Live Blog Entry</h2>
-                    <select
-                      value={newLiveUpdate.eventId}
-                      onChange={(e) => setNewLiveUpdate((p) => ({ ...p, eventId: e.target.value }))}
-                      className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
+                  <div className="lg:col-span-6 space-y-5">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!newLiveUpdate.eventId) return;
+                        const url = editingLiveUpdateId
+                          ? `/api/v1/admin/live/${newLiveUpdate.eventId}/updates/${editingLiveUpdateId}`
+                          : `/api/v1/admin/live/${newLiveUpdate.eventId}/updates`;
+                        const res = await fetch(url, {
+                          method: editingLiveUpdateId ? 'PUT' : 'POST',
+                          headers: authHeaders(),
+                          body: JSON.stringify(newLiveUpdate),
+                        });
+                        if (res.ok) {
+                          setEditingLiveUpdateId(null);
+                          setNewLiveUpdate((p) => ({ ...p, headlineEn: '', headlineHi: '', bodyEn: '' }));
+                          showToast(editingLiveUpdateId ? 'Live dispatch updated!' : 'Timestamped live update published!');
+                          await Promise.all([loadOverview(), refreshCatalog()]);
+                        }
+                      }}
+                      className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3"
                     >
-                      {data.liveEvents.map((ev) => (
-                        <option key={ev.id} value={ev.id}>[{ev.status.toUpperCase()}] {ev.titleEn}</option>
-                      ))}
-                    </select>
-                    <input required placeholder="Update Headline (English)" value={newLiveUpdate.headlineEn} onChange={(e) => setNewLiveUpdate((p) => ({ ...p, headlineEn: e.target.value }))} className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <input placeholder="Update Headline (Hindi)" value={newLiveUpdate.headlineHi} onChange={(e) => setNewLiveUpdate((p) => ({ ...p, headlineHi: e.target.value }))} className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <textarea required rows={3} placeholder="Live dispatch details..." value={newLiveUpdate.bodyEn} onChange={(e) => setNewLiveUpdate((p) => ({ ...p, bodyEn: e.target.value }))} className="w-full p-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <label className="flex items-center gap-2 text-xs">
-                      <input type="checkbox" checked={newLiveUpdate.isKeyUpdate} onChange={(e) => setNewLiveUpdate((p) => ({ ...p, isKeyUpdate: e.target.checked }))} className="accent-[#b91c1c]" />
-                      <span>Highlight as Key Update</span>
-                    </label>
-                    <button type="submit" className="h-9 px-4 text-xs font-semibold text-white bg-[#b91c1c]">Post Live Update</button>
-                  </form>
+                      <div className="flex items-center justify-between">
+                        <h2 className="font-bold text-sm">
+                          {editingLiveUpdateId ? 'Edit Live Dispatch Entry' : 'Push Timestamped Live Blog Entry'}
+                        </h2>
+                        {editingLiveUpdateId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingLiveUpdateId(null);
+                              setNewLiveUpdate((p) => ({ ...p, headlineEn: '', headlineHi: '', bodyEn: '' }));
+                            }}
+                            className="text-xs text-neutral-500 hover:text-neutral-900"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                      <select
+                        value={newLiveUpdate.eventId}
+                        onChange={(e) => {
+                          setEditingLiveUpdateId(null);
+                          setNewLiveUpdate((p) => ({ ...p, eventId: e.target.value }));
+                        }}
+                        className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
+                      >
+                        {data.liveEvents.map((ev) => (
+                          <option key={ev.id} value={ev.id}>
+                            [{ev.status === 'on_hold' ? 'ON HOLD' : ev.status.toUpperCase()}] {ev.titleEn}
+                          </option>
+                        ))}
+                      </select>
+                      <input required placeholder="Update Headline (English)" value={newLiveUpdate.headlineEn} onChange={(e) => setNewLiveUpdate((p) => ({ ...p, headlineEn: e.target.value }))} className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <input placeholder="Update Headline (Hindi)" value={newLiveUpdate.headlineHi} onChange={(e) => setNewLiveUpdate((p) => ({ ...p, headlineHi: e.target.value }))} className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <textarea required rows={3} placeholder="Live dispatch details..." value={newLiveUpdate.bodyEn} onChange={(e) => setNewLiveUpdate((p) => ({ ...p, bodyEn: e.target.value }))} className="w-full p-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <label className="flex items-center gap-2 text-xs">
+                        <input type="checkbox" checked={newLiveUpdate.isKeyUpdate} onChange={(e) => setNewLiveUpdate((p) => ({ ...p, isKeyUpdate: e.target.checked }))} className="accent-[#b91c1c]" />
+                        <span>Highlight as Key Update</span>
+                      </label>
+                      <button type="submit" className="h-9 px-4 text-xs font-semibold text-white bg-[#b91c1c]">
+                        {editingLiveUpdateId ? 'Update Live Entry' : 'Post Live Update'}
+                      </button>
+                    </form>
+
+                    {/* Existing Dispatches for Selected Live Event */}
+                    {(() => {
+                      const activeEv = data.liveEvents.find((e) => e.id === newLiveUpdate.eventId) || data.liveEvents[0];
+                      if (!activeEv) return null;
+                      return (
+                        <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
+                          <div className="px-4 py-2.5 bg-neutral-50 dark:bg-[#161C29] font-semibold">
+                            Live Dispatches ({activeEv.updates.length}) · {activeEv.titleEn}
+                          </div>
+                          {activeEv.updates.length === 0 ? (
+                            <p className="p-4 text-neutral-500">No dispatches posted yet.</p>
+                          ) : (
+                            activeEv.updates.map((upd) => (
+                              <div key={upd.id} className="p-3.5 flex flex-wrap items-start justify-between gap-3">
+                                <div className="space-y-0.5 min-w-0 flex-1">
+                                  <p className="font-semibold flex items-center gap-2">
+                                    <span className="truncate">{upd.headlineEn}</span>
+                                    {upd.onHold && (
+                                      <span className="font-data text-[10px] uppercase text-amber-700 dark:text-amber-400">
+                                        ON HOLD
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-neutral-500 line-clamp-2">{upd.bodyEn}</p>
+                                </div>
+                                <div className="flex items-center gap-2.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingLiveUpdateId(upd.id);
+                                      setNewLiveUpdate({
+                                        eventId: activeEv.id,
+                                        headlineEn: upd.headlineEn,
+                                        headlineHi: upd.headlineHi,
+                                        bodyEn: upd.bodyEn,
+                                        isKeyUpdate: upd.isKeyUpdate,
+                                      });
+                                    }}
+                                    className="font-semibold text-[#b91c1c] hover:underline"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await fetch(`/api/v1/admin/live/${activeEv.id}/updates/${upd.id}`, {
+                                        method: 'PUT',
+                                        headers: authHeaders(),
+                                        body: JSON.stringify({ onHold: !upd.onHold }),
+                                      });
+                                      showToast(upd.onHold ? 'Live dispatch resumed.' : 'Live dispatch placed on hold.');
+                                      await Promise.all([loadOverview(), refreshCatalog()]);
+                                    }}
+                                    className={`font-semibold hover:underline ${
+                                      upd.onHold
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : 'text-amber-700 dark:text-amber-400'
+                                    }`}
+                                  >
+                                    {upd.onHold ? 'Resume' : 'Hold'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await fetch(`/api/v1/admin/live/${activeEv.id}/updates/${upd.id}`, {
+                                        method: 'DELETE',
+                                        headers: authHeaders(),
+                                      });
+                                      if (editingLiveUpdateId === upd.id) setEditingLiveUpdateId(null);
+                                      showToast('Live dispatch deleted.');
+                                      await Promise.all([loadOverview(), refreshCatalog()]);
+                                    }}
+                                    className="text-red-600 font-semibold hover:underline"
+                                  >
+                                    Delete
+                                  </button>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
 
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      const res = await fetch('/api/v1/admin/live', {
-                        method: 'POST',
+                      const url = editingLiveEventId
+                        ? `/api/v1/admin/live/${editingLiveEventId}`
+                        : '/api/v1/admin/live';
+                      const res = await fetch(url, {
+                        method: editingLiveEventId ? 'PUT' : 'POST',
                         headers: authHeaders(),
                         body: JSON.stringify(newLiveEvent),
                       });
                       if (res.ok) {
+                        setEditingLiveEventId(null);
                         setNewLiveEvent({ titleEn: '', titleHi: '', summaryEn: '', categorySlug: 'politics' });
-                        showToast('New live coverage event started.');
+                        showToast(editingLiveEventId ? 'Live coverage event updated.' : 'New live coverage event started.');
                         await Promise.all([loadOverview(), refreshCatalog()]);
                       }
                     }}
-                    className="lg:col-span-6 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3"
+                    className="lg:col-span-6 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3 h-fit"
                   >
-                    <h2 className="font-bold text-sm">Start New Live Coverage Event</h2>
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-bold text-sm">
+                        {editingLiveEventId ? 'Edit Live Coverage Event' : 'Start New Live Coverage Event'}
+                      </h2>
+                      {editingLiveEventId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingLiveEventId(null);
+                            setNewLiveEvent({ titleEn: '', titleHi: '', summaryEn: '', categorySlug: 'politics' });
+                          }}
+                          className="text-xs text-neutral-500 hover:text-neutral-900"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                     <input required placeholder="Live Event Title (English)" value={newLiveEvent.titleEn} onChange={(e) => setNewLiveEvent((p) => ({ ...p, titleEn: e.target.value }))} className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
                     <input placeholder="Live Event Title (Hindi)" value={newLiveEvent.titleHi} onChange={(e) => setNewLiveEvent((p) => ({ ...p, titleHi: e.target.value }))} className="w-full h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
                     <textarea rows={2} placeholder="Event coverage summary..." value={newLiveEvent.summaryEn} onChange={(e) => setNewLiveEvent((p) => ({ ...p, summaryEn: e.target.value }))} className="w-full p-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <button type="submit" className="h-9 px-4 text-xs font-semibold text-white bg-neutral-900 dark:bg-[#b91c1c]">Launch Live Blog</button>
+                    <button type="submit" className="h-9 px-4 text-xs font-semibold text-white bg-neutral-900 dark:bg-[#b91c1c]">
+                      {editingLiveEventId ? 'Update Live Event' : 'Launch Live Blog'}
+                    </button>
 
-                    <div className="pt-4 border-t border-neutral-200 dark:border-neutral-800 space-y-2 text-xs">
+                    <div className="pt-4 border-t border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
                       {data.liveEvents.map((ev) => (
-                        <div key={ev.id} className="flex items-center justify-between gap-2">
-                          <span className="truncate font-medium">{ev.titleEn}</span>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await fetch(`/api/v1/admin/live/${ev.id}`, {
-                                method: 'PUT',
-                                headers: authHeaders(),
-                                body: JSON.stringify({ status: ev.status === 'live' ? 'completed' : 'live' }),
-                              });
-                              await Promise.all([loadOverview(), refreshCatalog()]);
-                            }}
-                            className="text-[#b91c1c] font-semibold whitespace-nowrap hover:underline"
-                          >
-                            {ev.status === 'live' ? 'Mark Completed' : 'Reopen Live'}
-                          </button>
+                        <div key={ev.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold">{ev.titleEn}</p>
+                            <p className="font-data text-[10px] uppercase text-neutral-500">
+                              Status:{' '}
+                              <span
+                                className={
+                                  ev.status === 'live'
+                                    ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                                    : ev.status === 'on_hold'
+                                      ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                                      : 'text-neutral-500'
+                                }
+                              >
+                                {ev.status === 'on_hold' ? 'ON HOLD' : ev.status}
+                              </span>
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingLiveEventId(ev.id);
+                                setNewLiveEvent({
+                                  titleEn: ev.titleEn,
+                                  titleHi: ev.titleHi,
+                                  summaryEn: ev.summaryEn,
+                                  categorySlug: ev.categorySlug,
+                                });
+                              }}
+                              className="text-[#b91c1c] font-semibold hover:underline"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextStatus = ev.status === 'on_hold' ? 'live' : 'on_hold';
+                                await fetch(`/api/v1/admin/live/${ev.id}`, {
+                                  method: 'PUT',
+                                  headers: authHeaders(),
+                                  body: JSON.stringify({ status: nextStatus }),
+                                });
+                                showToast(nextStatus === 'on_hold' ? 'Live coverage placed on hold.' : 'Live coverage resumed.');
+                                await Promise.all([loadOverview(), refreshCatalog()]);
+                              }}
+                              className={`font-semibold hover:underline ${
+                                ev.status === 'on_hold'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {ev.status === 'on_hold' ? 'Resume' : 'Hold'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/live/${ev.id}`, {
+                                  method: 'PUT',
+                                  headers: authHeaders(),
+                                  body: JSON.stringify({ status: ev.status === 'completed' ? 'live' : 'completed' }),
+                                });
+                                await Promise.all([loadOverview(), refreshCatalog()]);
+                              }}
+                              className="text-neutral-600 dark:text-neutral-400 font-semibold hover:underline"
+                            >
+                              {ev.status === 'completed' ? 'Reopen' : 'Complete'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/live/${ev.id}`, { method: 'DELETE', headers: authHeaders() });
+                                if (editingLiveEventId === ev.id) setEditingLiveEventId(null);
+                                showToast('Live coverage event deleted.');
+                                await Promise.all([loadOverview(), refreshCatalog()]);
+                              }}
+                              className="text-red-600 font-semibold hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1314,20 +1697,40 @@ export function AdminDashboard() {
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      const res = await fetch('/api/v1/admin/videos', {
-                        method: 'POST',
+                      const url = editingVideoId
+                        ? `/api/v1/admin/videos/${editingVideoId}`
+                        : '/api/v1/admin/videos';
+                      const res = await fetch(url, {
+                        method: editingVideoId ? 'PUT' : 'POST',
                         headers: authHeaders(),
                         body: JSON.stringify(newVideo),
                       });
                       if (res.ok) {
+                        setEditingVideoId(null);
                         setNewVideo({ titleEn: '', titleHi: '', categorySlug: 'video-news', youtubeId: 'jfKfPfyJRdk', durationSeconds: 240, isShort: false });
-                        showToast('Video report added.');
+                        showToast(editingVideoId ? 'Video report updated.' : 'Video report added.');
                         await Promise.all([loadOverview(), refreshCatalog()]);
                       }
                     }}
                     className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3"
                   >
-                    <h2 className="font-bold text-sm">Publish Video Report or Short Reel</h2>
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-bold text-sm">
+                        {editingVideoId ? 'Edit Video Report or Reel' : 'Publish Video Report or Short Reel'}
+                      </h2>
+                      {editingVideoId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingVideoId(null);
+                            setNewVideo({ titleEn: '', titleHi: '', categorySlug: 'video-news', youtubeId: 'jfKfPfyJRdk', durationSeconds: 240, isShort: false });
+                          }}
+                          className="text-xs text-neutral-500 hover:text-neutral-900"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <input required placeholder="Video Title (English)" value={newVideo.titleEn} onChange={(e) => setNewVideo((p) => ({ ...p, titleEn: e.target.value }))} className="h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
                       <input placeholder="Video Title (Hindi)" value={newVideo.titleHi} onChange={(e) => setNewVideo((p) => ({ ...p, titleHi: e.target.value }))} className="h-9 px-3 text-xs bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
@@ -1338,29 +1741,81 @@ export function AdminDashboard() {
                         <input type="checkbox" checked={newVideo.isShort} onChange={(e) => setNewVideo((p) => ({ ...p, isShort: e.target.checked }))} className="accent-[#b91c1c]" />
                         <span>Short Vertical Reel</span>
                       </label>
-                      <button type="submit" className="h-9 px-4 font-semibold text-white bg-[#b91c1c]">Add Video</button>
+                      <button type="submit" className="h-9 px-4 font-semibold text-white bg-[#b91c1c]">
+                        {editingVideoId ? 'Update Video' : 'Add Video'}
+                      </button>
                     </div>
                   </form>
 
                   <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
-                    {data.videos.map((v) => (
-                      <div key={v.id} className="p-4 flex items-center justify-between gap-4">
-                        <div>
-                          <p className="font-semibold">{v.titleEn}</p>
-                          <p className="font-data text-neutral-500">{v.playlist} · {v.views.toLocaleString()} views</p>
+                    {data.videos.map((v) => {
+                      const isHeld = v.active === false;
+                      return (
+                        <div key={v.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
+                          <div>
+                            <p className="font-semibold flex items-center gap-2">
+                              <span>{v.titleEn}</span>
+                              {isHeld && (
+                                <span className="font-data text-[10px] uppercase text-amber-700 dark:text-amber-400">
+                                  ON HOLD
+                                </span>
+                              )}
+                            </p>
+                            <p className="font-data text-neutral-500">{v.playlist} · {v.views.toLocaleString()} views</p>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingVideoId(v.id);
+                                setNewVideo({
+                                  titleEn: v.titleEn,
+                                  titleHi: v.titleHi,
+                                  categorySlug: v.categorySlug,
+                                  youtubeId: v.youtubeId || 'jfKfPfyJRdk',
+                                  durationSeconds: v.durationSeconds,
+                                  isShort: v.isShort,
+                                });
+                              }}
+                              className="font-semibold text-[#b91c1c] hover:underline"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/videos/${v.id}`, {
+                                  method: 'PUT',
+                                  headers: authHeaders(),
+                                  body: JSON.stringify({ active: isHeld }),
+                                });
+                                showToast(isHeld ? 'Video resumed.' : 'Video placed on hold.');
+                                await Promise.all([loadOverview(), refreshCatalog()]);
+                              }}
+                              className={`font-semibold hover:underline ${
+                                isHeld
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {isHeld ? 'Resume' : 'Hold'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/videos/${v.id}`, { method: 'DELETE', headers: authHeaders() });
+                                if (editingVideoId === v.id) setEditingVideoId(null);
+                                showToast('Video deleted.');
+                                await Promise.all([loadOverview(), refreshCatalog()]);
+                              }}
+                              className="text-red-600 font-semibold hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await fetch(`/api/v1/admin/videos/${v.id}`, { method: 'DELETE', headers: authHeaders() });
-                            await Promise.all([loadOverview(), refreshCatalog()]);
-                          }}
-                          className="text-red-600 hover:underline"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1368,17 +1823,17 @@ export function AdminDashboard() {
               {/* 7. HOMEPAGE BUILDER */}
               {activeTab === 'homepage' && settingsDraft && (
                 <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-6 space-y-5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="font-editorial text-xl font-bold">Dynamic Homepage Builder</h2>
-                      <p className="text-xs text-neutral-500">Reorder sections, toggle visibility, rename titles, and set article counts per section.</p>
+                      <p className="text-xs text-neutral-500">Edit titles and limits, reorder sections, hold/resume visibility, or delete sections, then click Update Homepage Layout.</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => saveSettings(settingsDraft)}
                       className="h-9 px-4 text-xs font-semibold text-white bg-[#b91c1c]"
                     >
-                      Save Homepage Layout
+                      Update Homepage Layout
                     </button>
                   </div>
 
@@ -1387,18 +1842,16 @@ export function AdminDashboard() {
                       .sort((a, b) => a.order - b.order)
                       .map((sec: HomepageSectionConfig, idx: number) => (
                         <div key={sec.id} className="py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
-                          <div className="flex items-center gap-3 flex-1 min-w-[240px]">
-                            <input
-                              type="checkbox"
-                              checked={sec.enabled}
-                              onChange={(e) => {
-                                const updated = settingsDraft.homepageSections.map((s) =>
-                                  s.id === sec.id ? { ...s, enabled: e.target.checked } : s
-                                );
-                                setSettingsDraft({ ...settingsDraft, homepageSections: updated });
-                              }}
-                              className="accent-[#b91c1c]"
-                            />
+                          <div className="flex items-center gap-3 flex-1 min-w-[260px]">
+                            <span
+                              className={`font-data text-[10px] uppercase w-16 shrink-0 ${
+                                sec.enabled
+                                  ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                                  : 'text-amber-700 dark:text-amber-400 font-semibold'
+                              }`}
+                            >
+                              {sec.enabled ? 'ACTIVE' : 'ON HOLD'}
+                            </span>
                             <input
                               value={sec.titleEn}
                               onChange={(e) => {
@@ -1407,7 +1860,19 @@ export function AdminDashboard() {
                                 );
                                 setSettingsDraft({ ...settingsDraft, homepageSections: updated });
                               }}
+                              aria-label="Section English title"
                               className="flex-1 h-9 px-2.5 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700 font-semibold"
+                            />
+                            <input
+                              value={sec.titleHi}
+                              onChange={(e) => {
+                                const updated = settingsDraft.homepageSections.map((s) =>
+                                  s.id === sec.id ? { ...s, titleHi: e.target.value } : s
+                                );
+                                setSettingsDraft({ ...settingsDraft, homepageSections: updated });
+                              }}
+                              aria-label="Section Hindi title"
+                              className="w-40 h-9 px-2.5 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
                             />
                             <input
                               type="number"
@@ -1424,12 +1889,40 @@ export function AdminDashboard() {
                               aria-label="Items count"
                             />
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = settingsDraft.homepageSections.map((s) =>
+                                  s.id === sec.id ? { ...s, enabled: !s.enabled } : s
+                                );
+                                setSettingsDraft({ ...settingsDraft, homepageSections: updated });
+                              }}
+                              className={`font-semibold hover:underline ${
+                                sec.enabled
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-emerald-700 dark:text-emerald-400'
+                              }`}
+                            >
+                              {sec.enabled ? 'Hold' : 'Resume'}
+                            </button>
                             <button type="button" onClick={() => moveHomepageSection(idx, -1)} aria-label="Move section up" className="p-2 border border-neutral-300 dark:border-neutral-700 hover:border-[#b91c1c]">
                               <ArrowUp className="w-3.5 h-3.5" />
                             </button>
                             <button type="button" onClick={() => moveHomepageSection(idx, 1)} aria-label="Move section down" className="p-2 border border-neutral-300 dark:border-neutral-700 hover:border-[#b91c1c]">
                               <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const remaining = settingsDraft.homepageSections
+                                  .filter((s) => s.id !== sec.id)
+                                  .map((s, i) => ({ ...s, order: i + 1 }));
+                                setSettingsDraft({ ...settingsDraft, homepageSections: remaining });
+                              }}
+                              className="text-red-600 font-semibold hover:underline"
+                            >
+                              Delete
                             </button>
                           </div>
                         </div>
@@ -1441,59 +1934,158 @@ export function AdminDashboard() {
               {/* 8. COMMENTS MODERATION */}
               {activeTab === 'comments' && (
                 <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
-                  {data.comments.map((cmt) => (
-                    <div key={cmt.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <p className="font-semibold">
-                          {cmt.userName} · <span className="font-data uppercase text-[#b91c1c]">{cmt.status}</span>
-                        </p>
-                        <p className="text-neutral-700 dark:text-neutral-300">{cmt.content}</p>
-                        <p className="text-[11px] font-data text-neutral-500">Article: /{cmt.articleSlug}</p>
+                  {data.comments.map((cmt) => {
+                    const isEditing = editingCommentId === cmt.id;
+                    const isHeld = cmt.status === 'on_hold';
+                    return (
+                      <div key={cmt.id} className="p-4 flex flex-col gap-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1 flex-1 min-w-0">
+                            <p className="font-semibold">
+                              {cmt.userName} ·{' '}
+                              <span
+                                className={`font-data uppercase ${
+                                  cmt.status === 'approved'
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : isHeld
+                                      ? 'text-amber-700 dark:text-amber-400'
+                                      : 'text-[#b91c1c]'
+                                }`}
+                              >
+                                {isHeld ? 'ON HOLD' : cmt.status}
+                              </span>
+                            </p>
+                            {!isEditing && (
+                              <p className="text-neutral-700 dark:text-neutral-300">{cmt.content}</p>
+                            )}
+                            <p className="text-[11px] font-data text-neutral-500">Article: /{cmt.articleSlug}</p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isEditing) {
+                                  setEditingCommentId(null);
+                                } else {
+                                  setEditingCommentId(cmt.id);
+                                  setEditCommentDraft({ content: cmt.content, status: cmt.status });
+                                }
+                              }}
+                              className="text-[#b91c1c] font-semibold hover:underline"
+                            >
+                              {isEditing ? 'Cancel' : 'Edit'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/comments/${cmt.id}`, {
+                                  method: 'PATCH',
+                                  headers: authHeaders(),
+                                  body: JSON.stringify({ status: 'approved' }),
+                                });
+                                showToast('Comment approved.');
+                                await loadOverview();
+                              }}
+                              className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextStatus = isHeld ? 'approved' : 'on_hold';
+                                await fetch(`/api/v1/admin/comments/${cmt.id}`, {
+                                  method: 'PATCH',
+                                  headers: authHeaders(),
+                                  body: JSON.stringify({ status: nextStatus }),
+                                });
+                                showToast(isHeld ? 'Comment resumed & approved.' : 'Comment placed on hold.');
+                                await loadOverview();
+                              }}
+                              className={`font-semibold hover:underline ${
+                                isHeld
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {isHeld ? 'Resume' : 'Hold'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/comments/${cmt.id}`, {
+                                  method: 'PATCH',
+                                  headers: authHeaders(),
+                                  body: JSON.stringify({ status: 'rejected' }),
+                                });
+                                showToast('Comment rejected.');
+                                await loadOverview();
+                              }}
+                              className="text-neutral-600 dark:text-neutral-400 font-semibold hover:underline"
+                            >
+                              Reject
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/comments/${cmt.id}`, { method: 'DELETE', headers: authHeaders() });
+                                if (editingCommentId === cmt.id) setEditingCommentId(null);
+                                showToast('Comment deleted.');
+                                await loadOverview();
+                              }}
+                              className="text-red-600 font-semibold hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+
+                        {isEditing && (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const res = await fetch(`/api/v1/admin/comments/${cmt.id}`, {
+                                method: 'PUT',
+                                headers: authHeaders(),
+                                body: JSON.stringify(editCommentDraft),
+                              });
+                              if (res.ok) {
+                                setEditingCommentId(null);
+                                showToast('Comment updated.');
+                                await loadOverview();
+                              }
+                            }}
+                            className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-neutral-200 dark:border-neutral-800"
+                          >
+                            <input
+                              required
+                              value={editCommentDraft.content}
+                              onChange={(e) => setEditCommentDraft((p) => ({ ...p, content: e.target.value }))}
+                              className="flex-1 h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
+                            />
+                            <select
+                              value={editCommentDraft.status}
+                              onChange={(e) =>
+                                setEditCommentDraft((p) => ({
+                                  ...p,
+                                  status: e.target.value as CommentItem['status'],
+                                }))
+                              }
+                              className="h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
+                            >
+                              <option value="approved">Approved</option>
+                              <option value="pending">Pending</option>
+                              <option value="on_hold">On Hold</option>
+                              <option value="rejected">Rejected</option>
+                            </select>
+                            <button type="submit" className="h-9 px-4 font-semibold text-white bg-[#b91c1c]">
+                              Update Comment
+                            </button>
+                          </form>
+                        )}
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await fetch(`/api/v1/admin/comments/${cmt.id}`, {
-                              method: 'PATCH',
-                              headers: authHeaders(),
-                              body: JSON.stringify({ status: 'approved' }),
-                            });
-                            showToast('Comment approved.');
-                            await loadOverview();
-                          }}
-                          className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await fetch(`/api/v1/admin/comments/${cmt.id}`, {
-                              method: 'PATCH',
-                              headers: authHeaders(),
-                              body: JSON.stringify({ status: 'rejected' }),
-                            });
-                            showToast('Comment rejected.');
-                            await loadOverview();
-                          }}
-                          className="text-amber-700 dark:text-amber-400 font-semibold hover:underline"
-                        >
-                          Reject
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await fetch(`/api/v1/admin/comments/${cmt.id}`, { method: 'DELETE', headers: authHeaders() });
-                            await loadOverview();
-                          }}
-                          className="text-red-600 hover:underline"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -1503,46 +2095,98 @@ export function AdminDashboard() {
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      const res = await fetch('/api/v1/admin/ads', {
-                        method: 'POST',
+                      const url = editingAdId ? `/api/v1/admin/ads/${editingAdId}` : '/api/v1/admin/ads';
+                      const res = await fetch(url, {
+                        method: editingAdId ? 'PUT' : 'POST',
                         headers: authHeaders(),
                         body: JSON.stringify(newAd),
                       });
                       if (res.ok) {
+                        setEditingAdId(null);
                         setNewAd({ name: '', placement: 'sidebar', provider: 'adsense', headlineEn: '', targetUrl: '/category/business-news' });
-                        showToast('Ad unit created.');
+                        showToast(editingAdId ? 'Ad placement updated.' : 'Ad unit created.');
                         await Promise.all([loadOverview(), refreshCatalog()]);
                       }
                     }}
-                    className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 grid grid-cols-1 md:grid-cols-5 gap-3 text-xs"
+                    className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3 text-xs"
                   >
-                    <input required placeholder="Ad Unit Name" value={newAd.name} onChange={(e) => setNewAd((p) => ({ ...p, name: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <select value={newAd.placement} onChange={(e) => setNewAd((p) => ({ ...p, placement: e.target.value }))} className="h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700">
-                      <option value="header">Header</option>
-                      <option value="sidebar">Sidebar</option>
-                      <option value="in_article">In-Article</option>
-                      <option value="homepage">Homepage</option>
-                      <option value="footer">Footer</option>
-                    </select>
-                    <select value={newAd.provider} onChange={(e) => setNewAd((p) => ({ ...p, provider: e.target.value }))} className="h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700">
-                      <option value="adsense">Google AdSense</option>
-                      <option value="gam">Google Ad Manager</option>
-                      <option value="direct">Direct Sponsor</option>
-                    </select>
-                    <input required placeholder="Headline" value={newAd.headlineEn} onChange={(e) => setNewAd((p) => ({ ...p, headlineEn: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <button type="submit" className="h-9 font-semibold text-white bg-[#b91c1c]">Create Placement</button>
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-bold text-sm">
+                        {editingAdId ? 'Edit Advertisement Placement' : 'Create Advertisement Placement'}
+                      </h2>
+                      {editingAdId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingAdId(null);
+                            setNewAd({ name: '', placement: 'sidebar', provider: 'adsense', headlineEn: '', targetUrl: '/category/business-news' });
+                          }}
+                          className="text-xs text-neutral-500 hover:text-neutral-900"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                      <input required placeholder="Ad Unit Name" value={newAd.name} onChange={(e) => setNewAd((p) => ({ ...p, name: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <select value={newAd.placement} onChange={(e) => setNewAd((p) => ({ ...p, placement: e.target.value }))} className="h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700">
+                        <option value="header">Header</option>
+                        <option value="sidebar">Sidebar</option>
+                        <option value="in_article">In-Article</option>
+                        <option value="homepage">Homepage</option>
+                        <option value="video">Video</option>
+                        <option value="footer">Footer</option>
+                        <option value="mobile_sticky">Mobile Sticky</option>
+                      </select>
+                      <select value={newAd.provider} onChange={(e) => setNewAd((p) => ({ ...p, provider: e.target.value }))} className="h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700">
+                        <option value="adsense">Google AdSense</option>
+                        <option value="gam">Google Ad Manager</option>
+                        <option value="direct">Direct Sponsor</option>
+                      </select>
+                      <input required placeholder="Headline" value={newAd.headlineEn} onChange={(e) => setNewAd((p) => ({ ...p, headlineEn: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <button type="submit" className="h-9 font-semibold text-white bg-[#b91c1c]">
+                        {editingAdId ? 'Update Placement' : 'Create Placement'}
+                      </button>
+                    </div>
                   </form>
 
                   <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
                     {data.ads.map((ad) => (
                       <div key={ad.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
                         <div className="space-y-0.5">
-                          <p className="font-semibold">{ad.name} ({ad.placement})</p>
+                          <p className="font-semibold flex items-center gap-2">
+                            <span>{ad.name} ({ad.placement})</span>
+                            <span
+                              className={`font-data text-[10px] uppercase ${
+                                ad.active
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {ad.active ? 'ACTIVE' : 'ON HOLD'}
+                            </span>
+                          </p>
                           <p className="font-data text-neutral-500">
                             {ad.provider.toUpperCase()} · {ad.impressions.toLocaleString()} impr · {ad.clicks.toLocaleString()} clicks
                           </p>
                         </div>
                         <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingAdId(ad.id);
+                              setNewAd({
+                                name: ad.name,
+                                placement: ad.placement,
+                                provider: ad.provider,
+                                headlineEn: ad.headlineEn,
+                                targetUrl: ad.targetUrl,
+                              });
+                            }}
+                            className="font-semibold text-[#b91c1c] hover:underline"
+                          >
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={async () => {
@@ -1551,19 +2195,26 @@ export function AdminDashboard() {
                                 headers: authHeaders(),
                                 body: JSON.stringify({ active: !ad.active }),
                               });
+                              showToast(ad.active ? 'Ad placement placed on hold.' : 'Ad placement resumed.');
                               await Promise.all([loadOverview(), refreshCatalog()]);
                             }}
-                            className="font-semibold text-[#b91c1c] hover:underline"
+                            className={`font-semibold hover:underline ${
+                              ad.active
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
+                            }`}
                           >
-                            {ad.active ? 'Disable' : 'Enable'}
+                            {ad.active ? 'Hold' : 'Resume'}
                           </button>
                           <button
                             type="button"
                             onClick={async () => {
                               await fetch(`/api/v1/admin/ads/${ad.id}`, { method: 'DELETE', headers: authHeaders() });
+                              if (editingAdId === ad.id) setEditingAdId(null);
+                              showToast('Ad placement deleted.');
                               await Promise.all([loadOverview(), refreshCatalog()]);
                             }}
-                            className="text-red-600 hover:underline"
+                            className="text-red-600 font-semibold hover:underline"
                           >
                             Delete
                           </button>
@@ -1580,37 +2231,124 @@ export function AdminDashboard() {
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      const res = await fetch('/api/v1/admin/media', {
-                        method: 'POST',
+                      const url = editingMediaId ? `/api/v1/admin/media/${editingMediaId}` : '/api/v1/admin/media';
+                      const res = await fetch(url, {
+                        method: editingMediaId ? 'PUT' : 'POST',
                         headers: authHeaders(),
                         body: JSON.stringify(newMedia),
                       });
                       if (res.ok) {
+                        setEditingMediaId(null);
                         setNewMedia({ title: '', url: '', folder: 'general', credit: 'Samachar Setu' });
-                        showToast('Media asset registered.');
+                        showToast(editingMediaId ? 'Media asset updated.' : 'Media asset registered.');
                         await loadOverview();
                       }
                     }}
-                    className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
+                    className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3 text-xs"
                   >
-                    <input required placeholder="Asset Title" value={newMedia.title} onChange={(e) => setNewMedia((p) => ({ ...p, title: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <input required placeholder="Image URL (/src/assets/... or https://...)" value={newMedia.url} onChange={(e) => setNewMedia((p) => ({ ...p, url: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <input placeholder="Photographer Credit" value={newMedia.credit} onChange={(e) => setNewMedia((p) => ({ ...p, credit: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <button type="submit" className="h-9 font-semibold text-white bg-[#b91c1c]">Register Asset</button>
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-bold text-sm">
+                        {editingMediaId ? 'Edit Media Asset' : 'Register Media Asset'}
+                      </h2>
+                      {editingMediaId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingMediaId(null);
+                            setNewMedia({ title: '', url: '', folder: 'general', credit: 'Samachar Setu' });
+                          }}
+                          className="text-xs text-neutral-500 hover:text-neutral-900"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                      <input required placeholder="Asset Title" value={newMedia.title} onChange={(e) => setNewMedia((p) => ({ ...p, title: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <input required placeholder="Image URL (/src/assets/... or https://...)" value={newMedia.url} onChange={(e) => setNewMedia((p) => ({ ...p, url: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <input placeholder="Folder" value={newMedia.folder} onChange={(e) => setNewMedia((p) => ({ ...p, folder: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <input placeholder="Photographer Credit" value={newMedia.credit} onChange={(e) => setNewMedia((p) => ({ ...p, credit: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <button type="submit" className="h-9 font-semibold text-white bg-[#b91c1c]">
+                        {editingMediaId ? 'Update Asset' : 'Register Asset'}
+                      </button>
+                    </div>
                   </form>
 
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                    {data.media.map((m) => (
-                      <div key={m.id} className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 overflow-hidden">
-                        <div className="aspect-[16/10] bg-neutral-900 overflow-hidden">
-                          <img src={m.url} alt={m.altEn} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {data.media.map((m) => {
+                      const isHeld = m.active === false;
+                      return (
+                        <div key={m.id} className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 overflow-hidden flex flex-col">
+                          <div className="aspect-[16/10] bg-neutral-900 overflow-hidden relative">
+                            <img
+                              src={m.url}
+                              alt={m.altEn}
+                              className={`w-full h-full object-cover ${isHeld ? 'opacity-50 grayscale' : ''}`}
+                              referrerPolicy="no-referrer"
+                            />
+                            {isHeld && (
+                              <span className="absolute top-2 right-2 px-2 py-0.5 text-[10px] font-data font-bold uppercase bg-amber-600 text-white">
+                                ON HOLD
+                              </span>
+                            )}
+                          </div>
+                          <div className="p-3 space-y-2 text-xs flex-1 flex flex-col justify-between">
+                            <div>
+                              <p className="font-semibold truncate">{m.title}</p>
+                              <p className="text-[11px] font-data text-neutral-500">{m.folder} · {m.credit}</p>
+                            </div>
+                            <div className="pt-2 border-t border-neutral-200 dark:border-neutral-800 flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingMediaId(m.id);
+                                  setNewMedia({
+                                    title: m.title,
+                                    url: m.url,
+                                    folder: m.folder,
+                                    credit: m.credit,
+                                  });
+                                }}
+                                className="font-semibold text-[#b91c1c] hover:underline"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await fetch(`/api/v1/admin/media/${m.id}`, {
+                                    method: 'PUT',
+                                    headers: authHeaders(),
+                                    body: JSON.stringify({ active: isHeld }),
+                                  });
+                                  showToast(isHeld ? 'Media asset resumed.' : 'Media asset placed on hold.');
+                                  await loadOverview();
+                                }}
+                                className={`font-semibold hover:underline ${
+                                  isHeld
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-amber-700 dark:text-amber-400'
+                                }`}
+                              >
+                                {isHeld ? 'Resume' : 'Hold'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await fetch(`/api/v1/admin/media/${m.id}`, { method: 'DELETE', headers: authHeaders() });
+                                  if (editingMediaId === m.id) setEditingMediaId(null);
+                                  showToast('Media asset deleted.');
+                                  await loadOverview();
+                                }}
+                                className="text-red-600 font-semibold hover:underline ml-auto"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                        <div className="p-3 space-y-1 text-xs">
-                          <p className="font-semibold truncate">{m.title}</p>
-                          <p className="text-[11px] font-data text-neutral-500">{m.folder} · {m.credit}</p>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1632,44 +2370,116 @@ export function AdminDashboard() {
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      const res = await fetch('/api/v1/admin/redirects', {
-                        method: 'POST',
+                      const url = editingRedirectId
+                        ? `/api/v1/admin/redirects/${editingRedirectId}`
+                        : '/api/v1/admin/redirects';
+                      const res = await fetch(url, {
+                        method: editingRedirectId ? 'PUT' : 'POST',
                         headers: authHeaders(),
                         body: JSON.stringify(newRedirect),
                       });
                       if (res.ok) {
+                        setEditingRedirectId(null);
                         setNewRedirect({ fromPath: '', toPath: '', statusCode: 301 });
-                        showToast('Redirect rule created.');
+                        showToast(editingRedirectId ? 'Redirect rule updated.' : 'Redirect rule created.');
                         await loadOverview();
                       }
                     }}
-                    className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
+                    className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3 text-xs"
                   >
-                    <input required placeholder="From path (/old-slug)" value={newRedirect.fromPath} onChange={(e) => setNewRedirect((p) => ({ ...p, fromPath: e.target.value }))} className="h-9 px-3 font-data bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <input required placeholder="To path (/news/india-news/...)" value={newRedirect.toPath} onChange={(e) => setNewRedirect((p) => ({ ...p, toPath: e.target.value }))} className="h-9 px-3 font-data bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                    <select value={newRedirect.statusCode} onChange={(e) => setNewRedirect((p) => ({ ...p, statusCode: Number(e.target.value) }))} className="h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700">
-                      <option value={301}>301 Permanent</option>
-                      <option value={302}>302 Temporary</option>
-                    </select>
-                    <button type="submit" className="h-9 font-semibold text-white bg-[#b91c1c]">Add Redirect</button>
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-bold text-sm">
+                        {editingRedirectId ? 'Edit URL Redirect Rule' : 'Add URL Redirect Rule'}
+                      </h2>
+                      {editingRedirectId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingRedirectId(null);
+                            setNewRedirect({ fromPath: '', toPath: '', statusCode: 301 });
+                          }}
+                          className="text-xs text-neutral-500 hover:text-neutral-900"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                      <input required placeholder="From path (/old-slug)" value={newRedirect.fromPath} onChange={(e) => setNewRedirect((p) => ({ ...p, fromPath: e.target.value }))} className="h-9 px-3 font-data bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <input required placeholder="To path (/news/india-news/...)" value={newRedirect.toPath} onChange={(e) => setNewRedirect((p) => ({ ...p, toPath: e.target.value }))} className="h-9 px-3 font-data bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
+                      <select value={newRedirect.statusCode} onChange={(e) => setNewRedirect((p) => ({ ...p, statusCode: Number(e.target.value) }))} className="h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700">
+                        <option value={301}>301 Permanent</option>
+                        <option value={302}>302 Temporary</option>
+                      </select>
+                      <button type="submit" className="h-9 font-semibold text-white bg-[#b91c1c]">
+                        {editingRedirectId ? 'Update Redirect' : 'Add Redirect'}
+                      </button>
+                    </div>
                   </form>
 
                   <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs font-data">
-                    {data.redirects.map((r) => (
-                      <div key={r.id} className="p-3.5 flex items-center justify-between gap-4">
-                        <span className="truncate">[{r.statusCode}] {r.fromPath} → {r.toPath}</span>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await fetch(`/api/v1/admin/redirects/${r.id}`, { method: 'DELETE', headers: authHeaders() });
-                            await loadOverview();
-                          }}
-                          className="font-sans text-red-600 hover:underline"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    ))}
+                    {data.redirects.map((r) => {
+                      const isHeld = r.active === false;
+                      return (
+                        <div key={r.id} className="p-3.5 flex flex-wrap items-center justify-between gap-4">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="truncate">[{r.statusCode}] {r.fromPath} → {r.toPath}</span>
+                            {isHeld && (
+                              <span className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-400 shrink-0">
+                                ON HOLD
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3 font-sans shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingRedirectId(r.id);
+                                setNewRedirect({
+                                  fromPath: r.fromPath,
+                                  toPath: r.toPath,
+                                  statusCode: r.statusCode,
+                                });
+                              }}
+                              className="font-semibold text-[#b91c1c] hover:underline"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/redirects/${r.id}`, {
+                                  method: 'PUT',
+                                  headers: authHeaders(),
+                                  body: JSON.stringify({ active: isHeld }),
+                                });
+                                showToast(isHeld ? 'Redirect rule resumed.' : 'Redirect rule placed on hold.');
+                                await loadOverview();
+                              }}
+                              className={`font-semibold hover:underline ${
+                                isHeld
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {isHeld ? 'Resume' : 'Hold'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/v1/admin/redirects/${r.id}`, { method: 'DELETE', headers: authHeaders() });
+                                if (editingRedirectId === r.id) setEditingRedirectId(null);
+                                showToast('Redirect rule deleted.');
+                                await loadOverview();
+                              }}
+                              className="text-red-600 font-semibold hover:underline"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

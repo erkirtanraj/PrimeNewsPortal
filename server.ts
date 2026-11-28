@@ -331,7 +331,7 @@ async function startServer() {
   // Dynamic Redirect Middleware (301/302 for renamed article slugs)
   app.use((req, res, next) => {
     if (req.method === 'GET' && !req.path.startsWith('/api/')) {
-      const rule = store.redirects.find((r) => r.fromPath === req.path);
+      const rule = store.redirects.find((r) => r.fromPath === req.path && r.active !== false);
       if (rule) {
         return res.redirect(rule.statusCode, rule.toPath);
       }
@@ -436,10 +436,12 @@ async function startServer() {
 
     res.json({
       articles: publishedArticles,
-      categories: [...store.categories].sort((a, b) => a.order - b.order),
+      categories: store.categories.filter((c) => c.active !== false).sort((a, b) => a.order - b.order),
       breakingNews: getActiveBreakingNews(store.breakingNews),
-      liveEvents: store.liveEvents,
-      videos: store.videos,
+      liveEvents: store.liveEvents
+        .filter((e) => e.status !== 'on_hold')
+        .map((e) => ({ ...e, updates: e.updates.filter((u) => !u.onHold) })),
+      videos: store.videos.filter((v) => v.active !== false),
       galleries: store.galleries,
       ads: store.ads.filter((ad) => ad.active),
       settings: store.settings,
@@ -510,11 +512,13 @@ async function startServer() {
   });
 
   app.get('/api/v1/categories', (_req, res) => {
-    res.json({ data: [...store.categories].sort((a, b) => a.order - b.order) });
+    res.json({
+      data: store.categories.filter((c) => c.active !== false).sort((a, b) => a.order - b.order),
+    });
   });
 
   app.get('/api/v1/categories/:slug/news', (req, res) => {
-    const category = store.categories.find((c) => c.slug === req.params.slug);
+    const category = store.categories.find((c) => c.slug === req.params.slug && c.active !== false);
     if (!category) return res.status(404).json({ error: 'Category not found' });
     const data = store.articles
       .filter(
@@ -531,28 +535,33 @@ async function startServer() {
   });
 
   app.get('/api/v1/live', (_req, res) => {
-    res.json({ data: store.liveEvents });
+    res.json({
+      data: store.liveEvents
+        .filter((e) => e.status !== 'on_hold')
+        .map((e) => ({ ...e, updates: e.updates.filter((u) => !u.onHold) })),
+    });
   });
 
   app.get('/api/v1/live/:slug', (req, res) => {
-    const event = store.liveEvents.find((e) => e.slug === req.params.slug);
+    const event = store.liveEvents.find((e) => e.slug === req.params.slug && e.status !== 'on_hold');
     if (!event) return res.status(404).json({ error: 'Live coverage event not found' });
-    res.json({ data: event });
+    res.json({ data: { ...event, updates: event.updates.filter((u) => !u.onHold) } });
   });
 
   app.get('/api/v1/videos', (req, res) => {
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    const activeVideos = store.videos.filter((v) => v.active !== false);
     const list = category
-      ? store.videos.filter((v) => v.categorySlug === category)
-      : store.videos;
+      ? activeVideos.filter((v) => v.categorySlug === category)
+      : activeVideos;
     res.json({ data: list });
   });
 
   app.get('/api/v1/videos/:slug', (req, res) => {
-    const video = store.videos.find((v) => v.slug === req.params.slug);
+    const video = store.videos.find((v) => v.slug === req.params.slug && v.active !== false);
     if (!video) return res.status(404).json({ error: 'Video not found' });
     video.views += 1;
-    const related = store.videos.filter((v) => v.id !== video.id).slice(0, 4);
+    const related = store.videos.filter((v) => v.id !== video.id && v.active !== false).slice(0, 4);
     res.json({ data: video, related });
   });
 
@@ -579,11 +588,12 @@ async function startServer() {
 
     const articles = searchArticles(store.articles, { query, categorySlug, language, dateRange });
     const qLower = query.trim().toLowerCase();
+    const activeVideos = store.videos.filter((v) => v.active !== false);
     const videos = qLower
-      ? store.videos.filter((v) =>
+      ? activeVideos.filter((v) =>
           `${v.titleEn} ${v.titleHi} ${v.descriptionEn} ${v.categorySlug}`.toLowerCase().includes(qLower)
         )
-      : store.videos.slice(0, 3);
+      : activeVideos.slice(0, 3);
     const galleries = qLower
       ? store.galleries.filter((g) =>
           `${g.titleEn} ${g.titleHi} ${g.descriptionEn}`.toLowerCase().includes(qLower)
@@ -1167,12 +1177,12 @@ async function startServer() {
       return res.status(403).json({ error: `Your account is not authorized to publish under category "${categorySlug}".` });
     }
 
-    const requestedStatus: ArticleStatus = ['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived'].includes(body.status)
+    const requestedStatus: ArticleStatus = ['draft', 'in_review', 'approved', 'scheduled', 'published', 'on_hold', 'archived'].includes(body.status)
       ? body.status
       : 'draft';
     if (['approved', 'scheduled', 'published'].includes(requestedStatus) && !session.permissions.includes('articles.publish')) {
       return res.status(403).json({
-        error: 'Your access level does not include direct publish rights. Save as Draft or In Review instead.',
+        error: 'Your access level does not include direct publish rights. Save as Draft, In Review, or On Hold instead.',
       });
     }
 
@@ -1309,7 +1319,7 @@ async function startServer() {
     }
     if (typeof body.imageCaption === 'string') article.imageCaption = body.imageCaption.slice(0, 300);
     if (typeof body.imageCredit === 'string') article.imageCredit = body.imageCredit.slice(0, 140);
-    if (['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived'].includes(body.status)) {
+    if (['draft', 'in_review', 'approved', 'scheduled', 'published', 'on_hold', 'archived'].includes(body.status)) {
       article.status = body.status;
       if (body.status === 'published' && !article.publishedAt) article.publishedAt = now;
     }
@@ -1381,11 +1391,40 @@ async function startServer() {
       descriptionHi: String(descriptionHi || '').slice(0, 320),
       isRegional: Boolean(isRegional),
       commentsEnabled: true,
+      active: true,
       order: store.categories.length + 1,
     };
     store.categories.push(category);
     recordAudit(actor, 'CATEGORY_CREATED', 'category', category.id, `Created category: ${category.nameEn}`);
     res.status(201).json({ data: category });
+  });
+
+  app.put('/api/v1/admin/categories/:id', requirePermission('categories.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
+    const category = store.categories.find((c) => c.id === req.params.id);
+    if (!category) return res.status(404).json({ error: 'Category not found' });
+    const { nameEn, nameHi, descriptionEn, descriptionHi, isRegional, commentsEnabled, active, order } = req.body || {};
+    if (typeof nameEn === 'string' && nameEn.trim().length >= 2) {
+      category.nameEn = nameEn.trim().slice(0, 80);
+    }
+    if (typeof nameHi === 'string' && nameHi.trim().length >= 1) {
+      category.nameHi = nameHi.trim().slice(0, 80);
+    }
+    if (typeof descriptionEn === 'string') category.descriptionEn = descriptionEn.trim().slice(0, 320);
+    if (typeof descriptionHi === 'string') category.descriptionHi = descriptionHi.trim().slice(0, 320);
+    if (typeof isRegional === 'boolean') category.isRegional = isRegional;
+    if (typeof commentsEnabled === 'boolean') category.commentsEnabled = commentsEnabled;
+    if (typeof active === 'boolean') category.active = active;
+    if (typeof order === 'number' && Number.isFinite(order)) category.order = Math.max(0, Math.min(500, order));
+    recordAudit(
+      actor,
+      'CATEGORY_UPDATED',
+      'category',
+      category.id,
+      `Updated category: ${category.nameEn} (${category.active === false ? 'on hold' : 'active'})`
+    );
+    broadcastEvent('catalog_updated', { categoryId: category.id });
+    res.json({ data: category });
   });
 
   app.delete('/api/v1/admin/categories/:id', requirePermission('categories.manage'), (req, res) => {
@@ -1423,18 +1462,47 @@ async function startServer() {
   });
 
   app.put('/api/v1/admin/breaking/:id', requirePermission('breaking.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const item = store.breakingNews.find((b) => b.id === req.params.id);
     if (!item) return res.status(404).json({ error: 'Breaking item not found' });
-    if (typeof req.body?.active === 'boolean') item.active = req.body.active;
-    if (typeof req.body?.priority === 'number') item.priority = req.body.priority;
+    const body = req.body || {};
+    if (typeof body.headlineEn === 'string' && body.headlineEn.trim().length >= 4) {
+      item.headlineEn = body.headlineEn.trim().slice(0, 220);
+    }
+    if (typeof body.headlineHi === 'string' && body.headlineHi.trim()) {
+      item.headlineHi = body.headlineHi.trim().slice(0, 220);
+    }
+    if (typeof body.articleSlug === 'string') {
+      item.articleSlug = body.articleSlug.trim() || undefined;
+    }
+    if (typeof body.categorySlug === 'string' && body.categorySlug) {
+      item.categorySlug = body.categorySlug.slice(0, 80);
+    }
+    if (typeof body.active === 'boolean') item.active = body.active;
+    if (typeof body.priority === 'number' && Number.isFinite(body.priority)) {
+      item.priority = Math.min(100, Math.max(1, body.priority));
+    }
+    if (typeof body.expiresInHours === 'number' && Number.isFinite(body.expiresInHours) && body.expiresInHours > 0) {
+      const hours = Math.min(168, Math.max(1, body.expiresInHours));
+      item.expiresAt = new Date(Date.now() + hours * 3600_000).toISOString();
+    }
+    recordAudit(
+      actor,
+      'BREAKING_UPDATED',
+      'breaking_news',
+      item.id,
+      `Updated breaking alert (${item.active ? 'active' : 'on hold'}): ${item.headlineEn}`
+    );
     broadcastEvent('breaking_news', getActiveBreakingNews(store.breakingNews));
     res.json({ data: item });
   });
 
   app.delete('/api/v1/admin/breaking/:id', requirePermission('breaking.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const idx = store.breakingNews.findIndex((b) => b.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Breaking item not found' });
-    store.breakingNews.splice(idx, 1);
+    const [removed] = store.breakingNews.splice(idx, 1);
+    recordAudit(actor, 'BREAKING_DELETED', 'breaking_news', removed.id, `Deleted breaking alert: ${removed.headlineEn}`);
     broadcastEvent('breaking_news', getActiveBreakingNews(store.breakingNews));
     res.json({ ok: true });
   });
@@ -1468,14 +1536,36 @@ async function startServer() {
   });
 
   app.put('/api/v1/admin/live/:id', requirePermission('live_blog.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const event = store.liveEvents.find((e) => e.id === req.params.id);
     if (!event) return res.status(404).json({ error: 'Live event not found' });
-    if (req.body?.status === 'live' || req.body?.status === 'completed') {
-      event.status = req.body.status;
-      event.updatedAt = new Date().toISOString();
+    const body = req.body || {};
+    if (typeof body.titleEn === 'string' && body.titleEn.trim().length >= 4) {
+      event.titleEn = body.titleEn.trim().slice(0, 220);
     }
+    if (typeof body.titleHi === 'string' && body.titleHi.trim()) {
+      event.titleHi = body.titleHi.trim().slice(0, 220);
+    }
+    if (typeof body.summaryEn === 'string') event.summaryEn = body.summaryEn.slice(0, 500);
+    if (typeof body.summaryHi === 'string') event.summaryHi = body.summaryHi.slice(0, 500);
+    if (typeof body.categorySlug === 'string' && body.categorySlug) event.categorySlug = body.categorySlug.slice(0, 80);
+    if (body.status === 'live' || body.status === 'on_hold' || body.status === 'completed') {
+      event.status = body.status;
+    }
+    event.updatedAt = new Date().toISOString();
+    recordAudit(actor, 'LIVE_EVENT_UPDATED', 'live_event', event.id, `Updated live event (${event.status}): ${event.titleEn}`);
     broadcastEvent('live_update', { eventId: event.id, slug: event.slug, status: event.status });
     res.json({ data: event });
+  });
+
+  app.delete('/api/v1/admin/live/:id', requirePermission('live_blog.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
+    const idx = store.liveEvents.findIndex((e) => e.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Live event not found' });
+    const [removed] = store.liveEvents.splice(idx, 1);
+    recordAudit(actor, 'LIVE_EVENT_DELETED', 'live_event', removed.id, `Deleted live coverage event: ${removed.titleEn}`);
+    broadcastEvent('live_update', { deletedEventId: removed.id });
+    res.json({ ok: true });
   });
 
   app.post('/api/v1/admin/live/:id/updates', requirePermission('live_blog.manage'), (req, res) => {
@@ -1495,6 +1585,7 @@ async function startServer() {
       bodyEn: String(bodyEn || '').trim().slice(0, 4000),
       bodyHi: String(bodyHi || bodyEn || '').trim().slice(0, 4000),
       isKeyUpdate: Boolean(isKeyUpdate),
+      onHold: false,
       authorName: String(authorName || 'Live Desk').slice(0, 100),
       createdAt: now,
     };
@@ -1505,22 +1596,75 @@ async function startServer() {
     res.status(201).json({ data: update });
   });
 
-  // Comments Moderation
-  app.patch('/api/v1/admin/comments/:id', requirePermission('comments.moderate'), (req, res) => {
+  app.put('/api/v1/admin/live/:id/updates/:updateId', requirePermission('live_blog.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
+    const event = store.liveEvents.find((e) => e.id === req.params.id);
+    if (!event) return res.status(404).json({ error: 'Live event not found' });
+    const update = event.updates.find((u) => u.id === req.params.updateId);
+    if (!update) return res.status(404).json({ error: 'Live update entry not found' });
+    const body = req.body || {};
+    if (typeof body.headlineEn === 'string' && body.headlineEn.trim().length >= 3) {
+      update.headlineEn = body.headlineEn.trim().slice(0, 220);
+    }
+    if (typeof body.headlineHi === 'string' && body.headlineHi.trim()) {
+      update.headlineHi = body.headlineHi.trim().slice(0, 220);
+    }
+    if (typeof body.bodyEn === 'string') update.bodyEn = body.bodyEn.trim().slice(0, 4000);
+    if (typeof body.bodyHi === 'string') update.bodyHi = body.bodyHi.trim().slice(0, 4000);
+    if (typeof body.isKeyUpdate === 'boolean') update.isKeyUpdate = body.isKeyUpdate;
+    if (typeof body.onHold === 'boolean') update.onHold = body.onHold;
+    event.updatedAt = new Date().toISOString();
+    recordAudit(
+      actor,
+      'LIVE_UPDATE_UPDATED',
+      'live_update',
+      update.id,
+      `Updated live dispatch (${update.onHold ? 'on hold' : 'active'}): ${update.headlineEn}`
+    );
+    broadcastEvent('live_update', { eventId: event.id, slug: event.slug, updateId: update.id });
+    res.json({ data: update });
+  });
+
+  app.delete('/api/v1/admin/live/:id/updates/:updateId', requirePermission('live_blog.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
+    const event = store.liveEvents.find((e) => e.id === req.params.id);
+    if (!event) return res.status(404).json({ error: 'Live event not found' });
+    const idx = event.updates.findIndex((u) => u.id === req.params.updateId);
+    if (idx === -1) return res.status(404).json({ error: 'Live update entry not found' });
+    const [removed] = event.updates.splice(idx, 1);
+    event.updatedAt = new Date().toISOString();
+    recordAudit(actor, 'LIVE_UPDATE_DELETED', 'live_update', removed.id, `Deleted live dispatch: ${removed.headlineEn}`);
+    broadcastEvent('live_update', { eventId: event.id, deletedUpdateId: removed.id });
+    res.json({ ok: true });
+  });
+
+  // Comments Moderation (Edit, Update, Hold, Approve, Reject, Delete)
+  const handleUpdateComment = (req: Request, res: Response) => {
     const actor = (req as AuthedRequest).adminSession!.email;
     const comment = store.comments.find((c) => c.id === req.params.id);
     if (!comment) return res.status(404).json({ error: 'Comment not found' });
-    if (['approved', 'pending', 'rejected', 'reported'].includes(req.body?.status)) {
-      comment.status = req.body.status;
-      recordAudit(actor, 'COMMENT_MODERATED', 'comment', comment.id, `Set comment status to ${comment.status}`);
+    const body = req.body || {};
+    if (['approved', 'pending', 'on_hold', 'rejected', 'reported'].includes(body.status)) {
+      comment.status = body.status;
     }
+    if (typeof body.content === 'string' && body.content.trim().length >= 2) {
+      comment.content = body.content.trim().slice(0, 1500);
+    }
+    if (typeof body.userName === 'string' && body.userName.trim().length >= 2) {
+      comment.userName = body.userName.trim().slice(0, 100);
+    }
+    recordAudit(actor, 'COMMENT_UPDATED', 'comment', comment.id, `Updated comment (${comment.status}) by ${comment.userName}`);
     res.json({ data: comment });
-  });
+  };
+  app.patch('/api/v1/admin/comments/:id', requirePermission('comments.moderate'), handleUpdateComment);
+  app.put('/api/v1/admin/comments/:id', requirePermission('comments.moderate'), handleUpdateComment);
 
   app.delete('/api/v1/admin/comments/:id', requirePermission('comments.moderate'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const idx = store.comments.findIndex((c) => c.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Comment not found' });
-    store.comments.splice(idx, 1);
+    const [removed] = store.comments.splice(idx, 1);
+    recordAudit(actor, 'COMMENT_DELETED', 'comment', removed.id, `Deleted comment by ${removed.userName}`);
     res.json({ ok: true });
   });
 
@@ -1544,6 +1688,7 @@ async function startServer() {
       youtubeId: typeof youtubeId === 'string' ? youtubeId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) : 'jfKfPfyJRdk',
       durationSeconds: Math.max(10, Number(durationSeconds || 180)),
       isShort: Boolean(isShort),
+      active: true,
       views: 0,
       publishedAt: new Date().toISOString(),
     };
@@ -1552,10 +1697,50 @@ async function startServer() {
     res.status(201).json({ data: video });
   });
 
+  app.put('/api/v1/admin/videos/:id', requirePermission('videos.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
+    const video = store.videos.find((v) => v.id === req.params.id);
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+    const body = req.body || {};
+    if (typeof body.titleEn === 'string' && body.titleEn.trim().length >= 3) {
+      video.titleEn = body.titleEn.trim().slice(0, 220);
+    }
+    if (typeof body.titleHi === 'string' && body.titleHi.trim()) {
+      video.titleHi = body.titleHi.trim().slice(0, 220);
+    }
+    if (typeof body.descriptionEn === 'string') video.descriptionEn = body.descriptionEn.slice(0, 1000);
+    if (typeof body.categorySlug === 'string' && body.categorySlug) video.categorySlug = body.categorySlug.slice(0, 80);
+    if (typeof body.youtubeId === 'string' && body.youtubeId.trim()) {
+      video.youtubeId = body.youtubeId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+    }
+    if (typeof body.durationSeconds === 'number' && Number.isFinite(body.durationSeconds)) {
+      video.durationSeconds = Math.max(10, Math.min(36000, body.durationSeconds));
+    }
+    if (typeof body.isShort === 'boolean') {
+      video.isShort = body.isShort;
+      video.playlist = body.isShort ? 'News Reels' : 'Ground Reports';
+    }
+    if (typeof body.active === 'boolean') video.active = body.active;
+    if (typeof body.thumbnailUrl === 'string' && sanitizeSafeUrl(body.thumbnailUrl) !== '#') {
+      video.thumbnailUrl = sanitizeSafeUrl(body.thumbnailUrl);
+    }
+    recordAudit(
+      actor,
+      'VIDEO_UPDATED',
+      'video',
+      video.id,
+      `Updated video (${video.active === false ? 'on hold' : 'active'}): ${video.titleEn}`
+    );
+    broadcastEvent('catalog_updated', { videoId: video.id });
+    res.json({ data: video });
+  });
+
   app.delete('/api/v1/admin/videos/:id', requirePermission('videos.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const idx = store.videos.findIndex((v) => v.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Video not found' });
-    store.videos.splice(idx, 1);
+    const [removed] = store.videos.splice(idx, 1);
+    recordAudit(actor, 'VIDEO_DELETED', 'video', removed.id, `Deleted video: ${removed.titleEn}`);
     res.json({ ok: true });
   });
 
@@ -1591,23 +1776,39 @@ async function startServer() {
   });
 
   app.put('/api/v1/admin/ads/:id', requirePermission('ads.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const ad = store.ads.find((a) => a.id === req.params.id);
     if (!ad) return res.status(404).json({ error: 'Ad not found' });
-    if (typeof req.body?.active === 'boolean') ad.active = req.body.active;
-    if (typeof req.body?.headlineEn === 'string') ad.headlineEn = req.body.headlineEn.slice(0, 180);
-    if (typeof req.body?.placement === 'string') ad.placement = req.body.placement;
+    const body = req.body || {};
+    if (typeof body.name === 'string' && body.name.trim().length >= 2) ad.name = body.name.trim().slice(0, 120);
+    if (typeof body.active === 'boolean') ad.active = body.active;
+    if (typeof body.headlineEn === 'string' && body.headlineEn.trim()) ad.headlineEn = body.headlineEn.trim().slice(0, 180);
+    if (typeof body.headlineHi === 'string' && body.headlineHi.trim()) ad.headlineHi = body.headlineHi.trim().slice(0, 180);
+    if (['header', 'sidebar', 'in_article', 'homepage', 'video', 'footer', 'mobile_sticky'].includes(body.placement)) {
+      ad.placement = body.placement;
+    }
+    if (['adsense', 'gam', 'direct'].includes(body.provider)) {
+      ad.provider = body.provider;
+    }
+    if (typeof body.targetUrl === 'string' && sanitizeSafeUrl(body.targetUrl) !== '#') {
+      ad.targetUrl = sanitizeSafeUrl(body.targetUrl);
+    }
+    recordAudit(actor, 'AD_UPDATED', 'advertisement', ad.id, `Updated ad (${ad.active ? 'active' : 'on hold'}): ${ad.name}`);
     res.json({ data: ad });
   });
 
   app.delete('/api/v1/admin/ads/:id', requirePermission('ads.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const idx = store.ads.findIndex((a) => a.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Ad not found' });
-    store.ads.splice(idx, 1);
+    const [removed] = store.ads.splice(idx, 1);
+    recordAudit(actor, 'AD_DELETED', 'advertisement', removed.id, `Deleted ad placement: ${removed.name}`);
     res.json({ ok: true });
   });
 
-  // Media Library
+  // Media Library CRUD
   app.post('/api/v1/admin/media', requirePermission('media.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const { title, url, folder, altEn, captionEn, credit, mimeType } = req.body || {};
     const safeUrl = sanitizeSafeUrl(url);
     if (safeUrl === '#') {
@@ -1628,14 +1829,48 @@ async function startServer() {
       credit: String(credit || 'Samachar Setu').slice(0, 100),
       width: 1200,
       height: 800,
+      active: true,
       createdAt: new Date().toISOString(),
     };
     store.media.unshift(item);
+    recordAudit(actor, 'MEDIA_CREATED', 'media', item.id, `Registered media asset: ${item.title}`);
     res.status(201).json({ data: item });
+  });
+
+  app.put('/api/v1/admin/media/:id', requirePermission('media.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
+    const item = store.media.find((m) => m.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Media asset not found' });
+    const body = req.body || {};
+    if (typeof body.title === 'string' && body.title.trim()) item.title = body.title.trim().slice(0, 120);
+    if (typeof body.url === 'string' && sanitizeSafeUrl(body.url) !== '#') item.url = sanitizeSafeUrl(body.url);
+    if (typeof body.folder === 'string' && body.folder.trim()) item.folder = body.folder.trim().slice(0, 40);
+    if (typeof body.credit === 'string') item.credit = body.credit.trim().slice(0, 100);
+    if (typeof body.altEn === 'string') item.altEn = body.altEn.trim().slice(0, 200);
+    if (typeof body.captionEn === 'string') item.captionEn = body.captionEn.trim().slice(0, 240);
+    if (typeof body.active === 'boolean') item.active = body.active;
+    recordAudit(
+      actor,
+      'MEDIA_UPDATED',
+      'media',
+      item.id,
+      `Updated media asset (${item.active === false ? 'on hold' : 'active'}): ${item.title}`
+    );
+    res.json({ data: item });
+  });
+
+  app.delete('/api/v1/admin/media/:id', requirePermission('media.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
+    const idx = store.media.findIndex((m) => m.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Media asset not found' });
+    const [removed] = store.media.splice(idx, 1);
+    recordAudit(actor, 'MEDIA_DELETED', 'media', removed.id, `Deleted media asset: ${removed.title}`);
+    res.json({ ok: true });
   });
 
   // Redirects CRUD
   app.post('/api/v1/admin/redirects', requirePermission('seo.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const { fromPath, toPath, statusCode } = req.body || {};
     if (typeof fromPath !== 'string' || !fromPath.startsWith('/') || typeof toPath !== 'string' || !toPath.startsWith('/')) {
       return res.status(400).json({ error: 'Both fromPath and toPath must start with /' });
@@ -1645,16 +1880,45 @@ async function startServer() {
       fromPath: fromPath.trim().slice(0, 240),
       toPath: toPath.trim().slice(0, 240),
       statusCode: statusCode === 302 ? 302 : 301,
+      active: true,
       createdAt: new Date().toISOString(),
     };
     store.redirects.unshift(rule);
+    recordAudit(actor, 'REDIRECT_CREATED', 'redirect', rule.id, `Added redirect ${rule.fromPath} -> ${rule.toPath}`);
     res.status(201).json({ data: rule });
   });
 
+  app.put('/api/v1/admin/redirects/:id', requirePermission('seo.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
+    const rule = store.redirects.find((r) => r.id === req.params.id);
+    if (!rule) return res.status(404).json({ error: 'Redirect not found' });
+    const body = req.body || {};
+    if (typeof body.fromPath === 'string') {
+      if (!body.fromPath.startsWith('/')) return res.status(400).json({ error: 'fromPath must start with /' });
+      rule.fromPath = body.fromPath.trim().slice(0, 240);
+    }
+    if (typeof body.toPath === 'string') {
+      if (!body.toPath.startsWith('/')) return res.status(400).json({ error: 'toPath must start with /' });
+      rule.toPath = body.toPath.trim().slice(0, 240);
+    }
+    if (body.statusCode === 301 || body.statusCode === 302) rule.statusCode = body.statusCode;
+    if (typeof body.active === 'boolean') rule.active = body.active;
+    recordAudit(
+      actor,
+      'REDIRECT_UPDATED',
+      'redirect',
+      rule.id,
+      `Updated redirect (${rule.active === false ? 'on hold' : 'active'}): ${rule.fromPath}`
+    );
+    res.json({ data: rule });
+  });
+
   app.delete('/api/v1/admin/redirects/:id', requirePermission('seo.manage'), (req, res) => {
+    const actor = (req as AuthedRequest).adminSession!.email;
     const idx = store.redirects.findIndex((r) => r.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Redirect not found' });
-    store.redirects.splice(idx, 1);
+    const [removed] = store.redirects.splice(idx, 1);
+    recordAudit(actor, 'REDIRECT_DELETED', 'redirect', removed.id, `Deleted redirect ${removed.fromPath}`);
     res.json({ ok: true });
   });
 

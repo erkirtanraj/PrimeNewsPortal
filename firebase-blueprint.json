@@ -21,7 +21,7 @@
         "imageAlt": { "type": "string", "maxLength": 240 },
         "imageCaption": { "type": "string", "maxLength": 300 },
         "imageCredit": { "type": "string", "maxLength": 140 },
-        "status": { "type": "string", "enum": ["draft", "in_review", "approved", "scheduled", "published", "archived"] },
+        "status": { "type": "string", "enum": ["draft", "in_review", "approved", "scheduled", "published", "on_hold", "archived"] },
         "language": { "type": "string", "enum": ["both", "hi", "en"] },
         "isBreaking": { "type": "boolean" },
         "isFeatured": { "type": "boolean" },
@@ -54,6 +54,7 @@
         "descriptionHi": { "type": "string", "maxLength": 320 },
         "isRegional": { "type": "boolean" },
         "commentsEnabled": { "type": "boolean" },
+        "active": { "type": "boolean" },
         "order": { "type": "number" }
       },
       "required": ["slug", "nameEn", "nameHi", "order"]
@@ -84,7 +85,7 @@
         "titleHi": { "type": "string", "minLength": 4, "maxLength": 220 },
         "summaryEn": { "type": "string", "maxLength": 500 },
         "summaryHi": { "type": "string", "maxLength": 500 },
-        "status": { "type": "string", "enum": ["live", "completed"] },
+        "status": { "type": "string", "enum": ["live", "on_hold", "completed"] },
         "categorySlug": { "type": "string", "maxLength": 80 },
         "featuredImage": { "type": "string", "maxLength": 500 },
         "startedAt": { "type": "string", "format": "date-time" },
@@ -102,6 +103,7 @@
         "bodyEn": { "type": "string", "maxLength": 4000 },
         "bodyHi": { "type": "string", "maxLength": 4000 },
         "isKeyUpdate": { "type": "boolean" },
+        "onHold": { "type": "boolean" },
         "authorName": { "type": "string", "maxLength": 100 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -122,6 +124,7 @@
         "videoUrl": { "type": "string", "maxLength": 500 },
         "durationSeconds": { "type": "number" },
         "isShort": { "type": "boolean" },
+        "active": { "type": "boolean" },
         "views": { "type": "number" },
         "publishedAt": { "type": "string", "format": "date-time" }
       },
@@ -152,7 +155,7 @@
         "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "content": { "type": "string", "minLength": 2, "maxLength": 1500 },
-        "status": { "type": "string", "enum": ["approved", "pending", "rejected", "reported"] },
+        "status": { "type": "string", "enum": ["approved", "pending", "on_hold", "rejected", "reported"] },
         "likes": { "type": "number" },
         "dislikes": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" }

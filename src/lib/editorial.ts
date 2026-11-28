@@ -119,12 +119,13 @@ export function getActiveBreakingNews(
 }
 
 const ALLOWED_TRANSITIONS: Record<ArticleStatus, ArticleStatus[]> = {
-  draft: ['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived'],
-  in_review: ['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived'],
-  approved: ['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived'],
-  scheduled: ['draft', 'approved', 'scheduled', 'published', 'archived'],
-  published: ['draft', 'published', 'archived'],
-  archived: ['draft', 'published', 'archived'],
+  draft: ['draft', 'in_review', 'approved', 'scheduled', 'published', 'on_hold', 'archived'],
+  in_review: ['draft', 'in_review', 'approved', 'scheduled', 'published', 'on_hold', 'archived'],
+  approved: ['draft', 'in_review', 'approved', 'scheduled', 'published', 'on_hold', 'archived'],
+  scheduled: ['draft', 'approved', 'scheduled', 'published', 'on_hold', 'archived'],
+  published: ['draft', 'published', 'on_hold', 'archived'],
+  on_hold: ['draft', 'in_review', 'approved', 'scheduled', 'published', 'on_hold', 'archived'],
+  archived: ['draft', 'published', 'on_hold', 'archived'],
 };
 
 export function canTransitionArticleStatus(

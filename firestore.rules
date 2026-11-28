@@ -81,7 +81,7 @@ service cloud.firestore {
         && isOptionalString(data, 'imageAlt', 240)
         && isOptionalString(data, 'imageCaption', 300)
         && isOptionalString(data, 'imageCredit', 140)
-        && data.status in ['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived']
+        && data.status in ['draft', 'in_review', 'approved', 'scheduled', 'published', 'on_hold', 'archived']
         && (!('language' in data) || data.language in ['both', 'hi', 'en'])
         && (!('isBreaking' in data) || data.isBreaking is bool)
         && (!('isFeatured' in data) || data.isFeatured is bool)
@@ -103,7 +103,7 @@ service cloud.firestore {
 
     function isValidCategory(data) {
       return data.keys().hasAll(['slug', 'nameEn', 'nameHi', 'order'])
-        && data.keys().hasOnly(['slug', 'nameEn', 'nameHi', 'parentSlug', 'descriptionEn', 'descriptionHi', 'isRegional', 'commentsEnabled', 'order'])
+        && data.keys().hasOnly(['slug', 'nameEn', 'nameHi', 'parentSlug', 'descriptionEn', 'descriptionHi', 'isRegional', 'commentsEnabled', 'active', 'order'])
         && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9-]+$')
         && isNonEmptyString(data.nameEn, 80)
         && isNonEmptyString(data.nameHi, 80)
@@ -112,6 +112,7 @@ service cloud.firestore {
         && isOptionalString(data, 'descriptionHi', 320)
         && (!('isRegional' in data) || data.isRegional is bool)
         && (!('commentsEnabled' in data) || data.commentsEnabled is bool)
+        && (!('active' in data) || data.active is bool)
         && data.order is number && data.order >= 0 && data.order <= 500;
     }
 
@@ -136,7 +137,7 @@ service cloud.firestore {
         && isNonEmptyString(data.titleHi, 220)
         && isOptionalString(data, 'summaryEn', 500)
         && isOptionalString(data, 'summaryHi', 500)
-        && data.status in ['live', 'completed']
+        && data.status in ['live', 'on_hold', 'completed']
         && isOptionalString(data, 'categorySlug', 80)
         && isOptionalString(data, 'featuredImage', 500)
         && isNonEmptyString(data.startedAt, 64)
@@ -145,19 +146,20 @@ service cloud.firestore {
 
     function isValidLiveUpdate(data) {
       return data.keys().hasAll(['headlineEn', 'headlineHi', 'bodyEn', 'bodyHi', 'isKeyUpdate', 'createdAt'])
-        && data.keys().hasOnly(['headlineEn', 'headlineHi', 'bodyEn', 'bodyHi', 'isKeyUpdate', 'authorName', 'createdAt'])
+        && data.keys().hasOnly(['headlineEn', 'headlineHi', 'bodyEn', 'bodyHi', 'isKeyUpdate', 'onHold', 'authorName', 'createdAt'])
         && isNonEmptyString(data.headlineEn, 220)
         && isNonEmptyString(data.headlineHi, 220)
         && isNonEmptyString(data.bodyEn, 4000)
         && isNonEmptyString(data.bodyHi, 4000)
         && data.isKeyUpdate is bool
+        && (!('onHold' in data) || data.onHold is bool)
         && isOptionalString(data, 'authorName', 100)
         && isNonEmptyString(data.createdAt, 64);
     }
 
     function isValidVideo(data) {
       return data.keys().hasAll(['slug', 'titleEn', 'titleHi', 'categorySlug', 'durationSeconds', 'isShort', 'publishedAt'])
-        && data.keys().hasOnly(['slug', 'titleEn', 'titleHi', 'descriptionEn', 'descriptionHi', 'categorySlug', 'thumbnailUrl', 'videoUrl', 'durationSeconds', 'isShort', 'views', 'publishedAt'])
+        && data.keys().hasOnly(['slug', 'titleEn', 'titleHi', 'descriptionEn', 'descriptionHi', 'categorySlug', 'thumbnailUrl', 'videoUrl', 'durationSeconds', 'isShort', 'active', 'views', 'publishedAt'])
         && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 160 && data.slug.matches('^[a-z0-9-]+$')
         && isNonEmptyString(data.titleEn, 220)
         && isNonEmptyString(data.titleHi, 220)
@@ -168,6 +170,7 @@ service cloud.firestore {
         && isOptionalString(data, 'videoUrl', 500)
         && data.durationSeconds is number && data.durationSeconds >= 1 && data.durationSeconds <= 36000
         && data.isShort is bool
+        && (!('active' in data) || data.active is bool)
         && (!('views' in data) || (data.views is number && data.views >= 0))
         && isNonEmptyString(data.publishedAt, 64);
     }
@@ -194,7 +197,7 @@ service cloud.firestore {
         && isValidId(data.userId)
         && isNonEmptyString(data.userName, 100)
         && data.content is string && data.content.size() >= 2 && data.content.size() <= 1500
-        && data.status in ['approved', 'pending', 'rejected', 'reported']
+        && data.status in ['approved', 'pending', 'on_hold', 'rejected', 'reported']
         && data.likes is number && data.likes >= 0
         && data.dislikes is number && data.dislikes >= 0
         && isNonEmptyString(data.createdAt, 64);
@@ -326,8 +329,8 @@ service cloud.firestore {
     }
 
     match /live_events/{eventId} {
-      allow get: if isValidId(eventId);
-      allow list: if resource.data.status in ['live', 'completed'];
+      allow get: if isValidId(eventId) && (existing().status in ['live', 'completed'] || isAdmin());
+      allow list: if resource.data.status in ['live', 'completed'] || isAdmin();
       allow create: if isValidId(eventId) && isValidLiveEvent(incoming()) && isAdmin();
       allow update: if isValidId(eventId) && isValidLiveEvent(incoming()) && isAdmin()
         && incoming().startedAt == existing().startedAt;

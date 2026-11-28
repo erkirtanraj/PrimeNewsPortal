@@ -6,6 +6,7 @@ export type ArticleStatus =
   | 'approved'
   | 'scheduled'
   | 'published'
+  | 'on_hold'
   | 'archived';
 
 export interface ArticleRevision {
@@ -77,6 +78,7 @@ export interface Category {
   seoDescription?: string;
   isRegional: boolean;
   commentsEnabled: boolean;
+  active?: boolean;
   order: number;
 }
 
@@ -101,6 +103,7 @@ export interface LiveUpdate {
   bodyEn: string;
   bodyHi: string;
   isKeyUpdate: boolean;
+  onHold?: boolean;
   mediaUrl?: string;
   authorName: string;
   createdAt: string;
@@ -113,7 +116,7 @@ export interface LiveEvent {
   titleHi: string;
   summaryEn: string;
   summaryHi: string;
-  status: 'live' | 'completed';
+  status: 'live' | 'on_hold' | 'completed';
   categorySlug: string;
   featuredImage: string;
   startedAt: string;
@@ -135,6 +138,7 @@ export interface VideoItem {
   youtubeId?: string;
   durationSeconds: number;
   isShort: boolean;
+  active?: boolean;
   views: number;
   captionsEn?: string;
   captionsHi?: string;
@@ -181,7 +185,7 @@ export interface CommentItem {
   userId: string;
   userName: string;
   content: string;
-  status: 'approved' | 'pending' | 'rejected' | 'reported';
+  status: 'approved' | 'pending' | 'on_hold' | 'rejected' | 'reported';
   likes: number;
   dislikes: number;
   reportCount: number;
@@ -265,6 +269,7 @@ export interface RedirectRule {
   fromPath: string;
   toPath: string;
   statusCode: 301 | 302;
+  active?: boolean;
   createdAt: string;
 }
 
@@ -281,6 +286,7 @@ export interface MediaAsset {
   credit: string;
   width: number;
   height: number;
+  active?: boolean;
   createdAt: string;
 }
 

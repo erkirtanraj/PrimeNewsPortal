@@ -216,6 +216,44 @@ export function UserAccessManager({
     }
   };
 
+  const handleToggleUserHold = async () => {
+    if (!selectedUser || !activeDraft) return;
+    const nextStatus: 'active' | 'suspended' = activeDraft.status === 'active' ? 'suspended' : 'active';
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/v1/admin/users/${selectedUser.id}`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({ ...activeDraft, status: nextStatus }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setErrorMsg(body.error || 'Could not update staff account status.');
+        return;
+      }
+      onToast(
+        nextStatus === 'suspended'
+          ? `Placed ${body.data.name} on hold (active sessions revoked).`
+          : `Resumed active access for ${body.data.name}.`
+      );
+      setEditDraft({
+        name: body.data.name,
+        deskTitle: body.data.deskTitle,
+        accessLevel: body.data.accessLevel,
+        status: body.data.status,
+        grantedPermissions: [...body.data.grantedPermissions],
+        revokedPermissions: [...body.data.revokedPermissions],
+        allowedCategories: [...body.data.allowedCategories],
+      });
+      await onUsersUpdated(body.data);
+    } catch {
+      setErrorMsg('Network error while updating account hold status.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -569,10 +607,10 @@ export function UserAccessManager({
                       className={`text-[10px] font-data font-bold uppercase whitespace-nowrap shrink-0 ${
                         user.status === 'active'
                           ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-red-600 dark:text-red-400'
+                          : 'text-amber-700 dark:text-amber-400'
                       }`}
                     >
-                      {user.status}
+                      {user.status === 'active' ? 'ACTIVE' : 'ON HOLD'}
                     </span>
                   </div>
 
@@ -757,27 +795,23 @@ export function UserAccessManager({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        setEditDraft({
-                          ...activeDraft,
-                          status: activeDraft.status === 'active' ? 'suspended' : 'active',
-                        })
-                      }
-                      className={`h-8 px-3 inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors ${
+                      disabled={busy}
+                      onClick={handleToggleUserHold}
+                      className={`h-8 px-3 inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors disabled:opacity-60 ${
                         activeDraft.status === 'active'
-                          ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30'
-                          : 'border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 bg-red-50/60 dark:bg-red-950/30'
+                          ? 'border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/80'
+                          : 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-100/80'
                       }`}
                     >
                       {activeDraft.status === 'active' ? (
                         <>
-                          <UserCheck className="w-3.5 h-3.5" />
-                          <span>Active</span>
+                          <UserX className="w-3.5 h-3.5" />
+                          <span>Hold</span>
                         </>
                       ) : (
                         <>
-                          <UserX className="w-3.5 h-3.5" />
-                          <span>Suspended</span>
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Resume</span>
                         </>
                       )}
                     </button>
@@ -791,7 +825,7 @@ export function UserAccessManager({
                         className="h-8 px-2.5 inline-flex items-center gap-1 text-xs font-semibold text-red-600 border border-neutral-200 dark:border-neutral-700 hover:bg-red-50 dark:hover:bg-red-950/30"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Remove</span>
+                        <span>Delete</span>
                       </button>
                     )}
                   </div>
@@ -892,7 +926,7 @@ export function UserAccessManager({
                     disabled={busy}
                     className="h-10 px-6 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] disabled:opacity-60"
                   >
-                    {busy ? 'Saving Policy...' : 'Save User Access Level'}
+                    {busy ? 'Updating Policy...' : 'Update User Access'}
                   </button>
                 </div>
               </form>
