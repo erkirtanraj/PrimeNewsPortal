@@ -92,7 +92,10 @@ export function SearchPage() {
 
   return (
     <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <header className="space-y-4 border-b border-neutral-200 dark:border-neutral-800 pb-6">
+      <header className="rgb-page-masthead p-6 sm:p-7 space-y-4">
+        <p className="text-xs font-bold uppercase tracking-wider rgb-accent-text">
+          {lang === 'hi' ? 'द्विभाषी समाचार खोज' : 'Bilingual Archive Search'}
+        </p>
         <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-neutral-950 dark:text-white">
           {lang === 'hi' ? 'समाचार खोजें' : 'Search News Archive'}
         </h1>
@@ -112,13 +115,13 @@ export function SearchPage() {
                   ? 'शीर्षक, विषय, राज्य, लेखक या टैग खोजें...'
                   : 'Search headlines, states, authors, railway recruitment, cricket...'
               }
-              className="w-full h-11 pl-4 pr-10 text-sm bg-white dark:bg-[#121722] border border-neutral-300 dark:border-neutral-700 focus:outline-none focus:border-[#b91c1c]"
+              className="w-full h-11 pl-4 pr-10 text-sm bg-white dark:bg-[#121722] border rgb-accent-border rgb-input-focus transition-colors"
             />
             <Search className="w-4 h-4 text-neutral-400 absolute right-3 top-3.5" aria-hidden="true" />
           </div>
           <button
             type="submit"
-            className="h-11 px-6 text-sm font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] whitespace-nowrap"
+            className="rgb-accent-bg h-11 px-6 text-sm font-semibold whitespace-nowrap"
           >
             {lang === 'hi' ? 'खोजें' : 'Search'}
           </button>
@@ -130,7 +133,7 @@ export function SearchPage() {
             aria-label="Filter by category"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-700"
+            className="h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-700 rgb-input-focus"
           >
             <option value="all">{lang === 'hi' ? 'सभी श्रेणियाँ' : 'All Categories'}</option>
             {categories.map((c) => (
@@ -144,7 +147,7 @@ export function SearchPage() {
             aria-label="Filter by date"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value as 'all' | '24h' | '7d' | '30d')}
-            className="h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-700"
+            className="h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-700 rgb-input-focus"
           >
             <option value="all">{lang === 'hi' ? 'किसी भी समय' : 'Any Time'}</option>
             <option value="24h">{lang === 'hi' ? 'पिछले 24 घंटे' : 'Past 24 Hours'}</option>
@@ -156,7 +159,7 @@ export function SearchPage() {
             aria-label="Filter by language"
             value={langFilter}
             onChange={(e) => setLangFilter(e.target.value as 'all' | 'en' | 'hi')}
-            className="h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-700"
+            className="h-9 px-3 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-700 rgb-input-focus"
           >
             <option value="all">{lang === 'hi' ? 'हिन्दी व अंग्रेज़ी' : 'All Languages'}</option>
             <option value="hi">हिन्दी (Hindi)</option>
@@ -167,7 +170,7 @@ export function SearchPage() {
         {/* Trending Keywords & Recent Searches */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-neutral-600 dark:text-neutral-400 pt-2">
           <span className="inline-flex items-center gap-1 font-bold text-neutral-800 dark:text-neutral-200">
-            <TrendingUp className="w-3.5 h-3.5 text-[#b91c1c]" aria-hidden="true" />
+            <TrendingUp className="w-3.5 h-3.5 rgb-accent-text" aria-hidden="true" />
             {lang === 'hi' ? 'ट्रेंडिंग खोज:' : 'Trending:'}
           </span>
           {trendingSearches.map((kw) => (
@@ -175,7 +178,7 @@ export function SearchPage() {
               key={kw}
               type="button"
               onClick={() => applyKeyword(kw)}
-              className="hover:text-[#b91c1c] hover:underline"
+              className="rgb-hover-accent hover:underline transition-colors"
             >
               {kw}
             </button>

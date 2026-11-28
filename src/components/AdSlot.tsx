@@ -50,7 +50,7 @@ export function AdSlot({ placement, className = '' }: { placement: AdPlacement; 
           {headline}
         </p>
       </div>
-      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#b91c1c] dark:text-red-400 whitespace-nowrap shrink-0">
+      <span className="inline-flex items-center gap-1 text-xs font-semibold rgb-accent-text whitespace-nowrap shrink-0">
         {cta}
         <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
       </span>
@@ -70,16 +70,16 @@ export function AdSlot({ placement, className = '' }: { placement: AdPlacement; 
           <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{body}</p>
         )}
       </div>
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#b91c1c] dark:text-red-400 whitespace-nowrap shrink-0">
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold rgb-accent-text whitespace-nowrap shrink-0">
         {cta}
         <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
       </span>
     </div>
   );
 
-  const boxClass = `block border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111622] ${
+  const boxClass = `block rgb-card border bg-neutral-50/90 dark:bg-[#111622] ${
     isHeader ? 'px-4 py-2.5' : 'px-5 py-4'
-  } hover:border-neutral-300 dark:hover:border-neutral-700 transition-colors ${className}`;
+  } transition-colors ${className}`;
 
   if (isInternal) {
     return (

@@ -46,12 +46,12 @@ export function LivePage() {
         <div className="lg:col-span-8 space-y-6">
           {selectedEvent ? (
             <>
-              <header className="space-y-4 border-b border-neutral-200 dark:border-neutral-800 pb-6">
+              <header className="rgb-page-masthead p-6 space-y-4">
                 <div className="flex items-center gap-3 text-xs">
                   <span
                     className={`inline-flex items-center gap-1.5 font-bold uppercase tracking-wider ${
                       selectedEvent.status === 'live'
-                        ? 'text-[#b91c1c] dark:text-red-400'
+                        ? 'rgb-accent-text'
                         : 'text-neutral-600 dark:text-neutral-400'
                     }`}
                   >
@@ -65,7 +65,7 @@ export function LivePage() {
                         : 'COMPLETED COVERAGE'}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-data text-neutral-500">
+                  <span className="font-data text-neutral-500 dark:text-neutral-400">
                     {lang === 'hi' ? 'अंतिम अपडेट:' : 'Updated'}{' '}
                     {new Date(selectedEvent.updatedAt).toLocaleTimeString()}
                   </span>
@@ -93,7 +93,7 @@ export function LivePage() {
                   <button
                     type="button"
                     onClick={() => setNewestFirst((v) => !v)}
-                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#121722] hover:border-[#b91c1c]"
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold border rgb-accent-border bg-white dark:bg-[#121722] rgb-hover-accent transition-colors"
                   >
                     <ArrowDownUp className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>

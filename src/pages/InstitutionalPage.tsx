@@ -105,8 +105,8 @@ export function InstitutionalPage() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-8">
-      <header className="border-b border-neutral-200 dark:border-neutral-800 pb-6 space-y-2">
-        <p className="text-xs font-bold uppercase tracking-wider text-[#b91c1c] dark:text-red-400">
+      <header className="rgb-page-masthead p-6 sm:p-7 space-y-2">
+        <p className="text-xs font-bold uppercase tracking-wider rgb-accent-text">
           {lang === 'hi' ? settings.brandNameHi : settings.brandNameEn}
         </p>
         <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-neutral-950 dark:text-white">
@@ -126,8 +126,8 @@ export function InstitutionalPage() {
           </section>
         ))}
 
-        <div className="border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#121722] p-6 space-y-2 text-sm">
-          <p className="font-semibold text-neutral-950 dark:text-white">Editorial Contact Details</p>
+        <div className="border rgb-card bg-white dark:bg-[#121722] p-6 space-y-2 text-sm">
+          <p className="font-semibold rgb-accent-text">Editorial Contact Details</p>
           <p className="text-neutral-600 dark:text-neutral-400">{settings.officeAddress}</p>
           <p className="font-data text-xs text-neutral-700 dark:text-neutral-300">
             Email: {settings.contactEmail} · Desk Phone: {settings.editorialPhone}
@@ -137,7 +137,7 @@ export function InstitutionalPage() {
         {slug === 'contact' && (
           <form
             onSubmit={handleTipSubmit}
-            className="border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#121722] p-6 space-y-4"
+            className="border rgb-card bg-white dark:bg-[#121722] p-6 space-y-4"
           >
             <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
               Submit a Correction or News Tip
@@ -153,24 +153,24 @@ export function InstitutionalPage() {
                     required
                     type="text"
                     placeholder="Your name"
-                    className="h-10 px-3 text-sm bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-200 dark:border-neutral-700"
+                    className="h-10 px-3 text-sm bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-200 dark:border-neutral-700 rgb-input-focus"
                   />
                   <input
                     required
                     type="email"
                     placeholder="Email address"
-                    className="h-10 px-3 text-sm bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-200 dark:border-neutral-700"
+                    className="h-10 px-3 text-sm bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-200 dark:border-neutral-700 rgb-input-focus"
                   />
                 </div>
                 <textarea
                   required
                   rows={4}
                   placeholder="Share news tip, correction URL, or inquiry..."
-                  className="w-full p-3 text-sm bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-200 dark:border-neutral-700"
+                  className="w-full p-3 text-sm bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-200 dark:border-neutral-700 rgb-input-focus"
                 />
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b]"
+                  className="rgb-accent-bg px-5 py-2.5 text-xs font-semibold"
                 >
                   Send to Newsroom
                 </button>

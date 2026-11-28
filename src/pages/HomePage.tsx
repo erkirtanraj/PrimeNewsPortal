@@ -130,10 +130,10 @@ export function HomePage() {
               {activeLiveEvent && (
                 <Link
                   to={`/live/${activeLiveEvent.slug}`}
-                  className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#121722] px-4 py-2.5 hover:border-[#b91c1c] transition-colors"
+                  className="rgb-page-masthead flex flex-col md:flex-row md:items-center justify-between gap-2.5 px-4 py-3 hover:opacity-95 transition-opacity"
                 >
                   <div className="flex items-start sm:items-center gap-3 min-w-0">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#b91c1c] dark:text-red-400 whitespace-nowrap shrink-0">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider rgb-accent-text whitespace-nowrap shrink-0">
                       <Radio className="w-3.5 h-3.5" aria-hidden="true" />
                       {activeLiveEvent.status === 'live'
                         ? lang === 'hi'
@@ -147,7 +147,7 @@ export function HomePage() {
                       {lang === 'hi' ? activeLiveEvent.titleHi : activeLiveEvent.titleEn}
                     </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#b91c1c] dark:text-red-400 whitespace-nowrap shrink-0">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold rgb-accent-text whitespace-nowrap shrink-0">
                     {lang === 'hi' ? 'अपडेट देखें' : 'Follow Updates'}
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </span>
@@ -162,7 +162,7 @@ export function HomePage() {
                     to={`/news/${leadStory.categorySlug}/${leadStory.slug}`}
                     className="block space-y-3.5"
                   >
-                    <div className="aspect-[16/9] max-h-[340px] w-full overflow-hidden bg-neutral-200 dark:bg-neutral-900">
+                    <div className="aspect-[16/9] max-h-[340px] w-full overflow-hidden bg-neutral-200 dark:bg-neutral-900 border rgb-accent-border">
                       <EditorialImage
                         src={leadStory.featuredImage}
                         alt={leadStory.imageAlt || leadStory.titleEn}
@@ -172,7 +172,7 @@ export function HomePage() {
                     </div>
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-                        <span className="font-semibold text-[#b91c1c] dark:text-red-400">
+                        <span className="font-semibold rgb-accent-text">
                           {getCategoryLabel(categories, leadStory.categorySlug, lang)}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -182,7 +182,7 @@ export function HomePage() {
                         <span aria-hidden="true">·</span>
                         <span>{leadStory.readTimeMinutes} {lang === 'hi' ? 'मिनट' : 'min read'}</span>
                       </div>
-                      <h2 className="font-editorial text-2xl sm:text-3xl lg:text-[2.25rem] font-bold leading-tight text-neutral-950 dark:text-white group-hover:text-[#b91c1c] dark:group-hover:text-red-400 transition-colors">
+                      <h2 className="font-editorial text-2xl sm:text-3xl lg:text-[2.25rem] font-bold leading-tight text-neutral-950 dark:text-white rgb-hover-accent transition-colors">
                         {lang === 'hi' ? leadStory.titleHi : leadStory.titleEn}
                       </h2>
                       <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-300 leading-relaxed max-w-2xl">
@@ -195,12 +195,12 @@ export function HomePage() {
                 {/* Tier 2: Top Headlines Stack (5 cols) */}
                 <div className="lg:col-span-5 divide-y divide-neutral-200 dark:divide-neutral-800 border-t lg:border-t-0 lg:border-l border-neutral-200 dark:border-neutral-800 lg:pl-8">
                   <div className="pb-3 flex items-center justify-between">
-                    <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                    <h2 className="text-xs font-bold uppercase tracking-wider rgb-accent-text">
                       {lang === 'hi' ? 'प्रमुख समाचार' : 'Top Headlines'}
                     </h2>
                     <Link
                       to="/category/india-news"
-                      className="text-xs font-semibold text-[#b91c1c] dark:text-red-400 hover:underline"
+                      className="text-xs font-semibold rgb-accent-text hover:underline"
                     >
                       {lang === 'hi' ? 'सभी खबरें' : 'View All'}
                     </Link>
@@ -214,13 +214,13 @@ export function HomePage() {
                       >
                         <div className="col-span-8 space-y-1.5">
                           <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-                            <span className="font-semibold text-[#b91c1c] dark:text-red-400">
+                            <span className="font-semibold rgb-accent-text">
                               {getCategoryLabel(categories, story.categorySlug, lang)}
                             </span>
                             <span aria-hidden="true">·</span>
                             <span className="font-data">{story.readTimeMinutes}m</span>
                           </div>
-                          <h3 className="font-editorial text-base font-bold leading-snug text-neutral-900 dark:text-neutral-100 group-hover:text-[#b91c1c] dark:group-hover:text-red-400 transition-colors">
+                          <h3 className="font-editorial text-base font-bold leading-snug text-neutral-900 dark:text-neutral-100 rgb-hover-accent transition-colors">
                             {lang === 'hi' ? story.titleHi : story.titleEn}
                           </h3>
                         </div>
@@ -245,7 +245,7 @@ export function HomePage() {
             <section
               key={section.id}
               aria-labelledby="trending-heading"
-              className="border-t border-neutral-200 dark:border-neutral-800 pt-8 space-y-6"
+              className="rgb-section-rule pt-8 space-y-6"
             >
               <div className="flex items-baseline justify-between gap-4">
                 <h2

@@ -356,9 +356,9 @@ export function ArticlePage() {
     <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8">
       {/* Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-        <Link to="/" className="hover:text-[#b91c1c]">{lang === 'hi' ? 'होम' : 'Home'}</Link>
+        <Link to="/" className="rgb-hover-accent transition-colors">{lang === 'hi' ? 'होम' : 'Home'}</Link>
         <span aria-hidden="true">/</span>
-        <Link to={`/category/${article.categorySlug}`} className="hover:text-[#b91c1c] font-medium text-neutral-700 dark:text-neutral-300">
+        <Link to={`/category/${article.categorySlug}`} className="rgb-hover-accent font-medium text-neutral-700 dark:text-neutral-300 transition-colors">
           {catLabel}
         </Link>
         <span aria-hidden="true">/</span>
@@ -368,11 +368,11 @@ export function ArticlePage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
         {/* Main Editorial Reading Column (8 cols) */}
         <article className="lg:col-span-8 space-y-6">
-          <header className="space-y-4">
+          <header className="rgb-page-masthead p-6 sm:p-7 space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
               <Link
                 to={`/category/${article.categorySlug}`}
-                className="font-bold text-[#b91c1c] dark:text-red-400 hover:underline"
+                className="font-bold rgb-accent-text hover:underline"
               >
                 {catLabel}
               </Link>
@@ -399,7 +399,7 @@ export function ArticlePage() {
             </p>
 
             {/* Author Byline & Utility Controls */}
-            <div className="pt-4 border-t border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="pt-4 border-t border-neutral-200/80 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                   {article.authorName}

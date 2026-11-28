@@ -1,0 +1,246 @@
+import type { Category, Language } from '../types/news';
+
+export interface NetworkTabItem {
+  id: string;
+  labelEn: string;
+  labelHi: string;
+  to: string;
+  isBrand?: boolean;
+}
+
+export interface HeaderDropdownItem {
+  labelEn: string;
+  labelHi: string;
+  to: string;
+}
+
+export interface HeaderNavTab {
+  id: string;
+  labelEn: string;
+  labelHi: string;
+  to: string;
+  highlightGold?: boolean;
+  matchPrefixes: string[];
+  children?: HeaderDropdownItem[];
+}
+
+export interface TrendingTopicTab {
+  id: string;
+  labelEn: string;
+  labelHi: string;
+  to: string;
+  query?: string;
+}
+
+/**
+ * Formats a Date into crisp IST header string like "Nov 28, 2026 | 16:19 IST"
+ */
+export function formatIstDateTime(date: Date): string {
+  const istMs = date.getTime() + 5.5 * 60 * 60 * 1000;
+  const ist = new Date(istMs);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const month = months[ist.getUTCMonth()];
+  const day = String(ist.getUTCDate()).padStart(2, '0');
+  const year = ist.getUTCFullYear();
+  const hours = String(ist.getUTCHours()).padStart(2, '0');
+  const minutes = String(ist.getUTCMinutes()).padStart(2, '0');
+  return `${month} ${day}, ${year} | ${hours}:${minutes} IST`;
+}
+
+export function getTopNetworkLinks(brandNameEn: string, brandNameHi: string): NetworkTabItem[] {
+  return [
+    { id: 'brand', labelEn: brandNameEn, labelHi: brandNameHi, to: '/', isBrand: true },
+    { id: 'epaper', labelEn: 'E-Paper', labelHi: 'ई-पेपर', to: '/photos' },
+    { id: 'india', labelEn: 'India Today', labelHi: 'भारत समाचार', to: '/category/india-news' },
+    { id: 'world', labelEn: 'World', labelHi: 'दुनिया', to: '/category/world-news' },
+    { id: 'business', labelEn: 'Business', labelHi: 'बिज़नेस', to: '/category/business-news' },
+    { id: 'bihar', labelEn: 'Bihar Desk', labelHi: 'बिहार डेस्क', to: '/category/bihar-news' },
+    { id: 'up', labelEn: 'UP Desk', labelHi: 'यूपी डेस्क', to: '/category/uttar-pradesh-news' },
+    { id: 'delhi', labelEn: 'Delhi NCR', labelHi: 'दिल्ली', to: '/category/delhi-news' },
+    { id: 'sports', labelEn: 'Sports Desk', labelHi: 'खेल डेस्क', to: '/category/cricket' },
+    { id: 'tech', labelEn: 'Tech & Auto', labelHi: 'टेक व ऑटो', to: '/category/technology' },
+    { id: 'jobs', labelEn: 'Jobs', labelHi: 'रोजगार', to: '/category/jobs-employment' },
+    { id: 'cms', labelEn: 'Newsroom CMS', labelHi: 'संपादकीय CMS', to: '/admin' },
+  ];
+}
+
+export function getHeaderNavTabs(categories: Category[]): HeaderNavTab[] {
+  const bySlug = new Map(categories.map((c) => [c.slug, c]));
+  const pick = (slugs: string[]): HeaderDropdownItem[] =>
+    slugs
+      .map((slug) => bySlug.get(slug))
+      .filter((c): c is Category => Boolean(c))
+      .map((c) => ({
+        labelEn: c.nameEn,
+        labelHi: c.nameHi,
+        to: `/category/${c.slug}`,
+      }));
+
+  return [
+    {
+      id: 'home',
+      labelEn: 'Home',
+      labelHi: 'होम',
+      to: '/',
+      matchPrefixes: ['/'],
+    },
+    {
+      id: 'specials',
+      labelEn: 'Setu Specials',
+      labelHi: 'सेतु विशेष',
+      to: '/category/opinion',
+      highlightGold: true,
+      matchPrefixes: ['/category/opinion'],
+    },
+    {
+      id: 'epaper',
+      labelEn: 'E-Paper',
+      labelHi: 'ई-पेपर',
+      to: '/photos',
+      matchPrefixes: ['/photos', '/category/photo-gallery'],
+    },
+    {
+      id: 'videos',
+      labelEn: 'Videos',
+      labelHi: 'वीडियो',
+      to: '/video',
+      matchPrefixes: ['/video', '/live-tv', '/category/video-news'],
+    },
+    {
+      id: 'india',
+      labelEn: 'India',
+      labelHi: 'भारत',
+      to: '/category/india-news',
+      matchPrefixes: [
+        '/category/india-news',
+        '/category/world-news',
+        '/category/politics',
+        '/category/crime-news',
+        '/category/bihar-news',
+        '/category/jharkhand-news',
+        '/category/uttar-pradesh-news',
+        '/category/delhi-news',
+        '/category/rajasthan-news',
+        '/category/maharashtra-news',
+      ],
+      children: pick([
+        'india-news',
+        'politics',
+        'world-news',
+        'crime-news',
+        'bihar-news',
+        'uttar-pradesh-news',
+        'jharkhand-news',
+        'delhi-news',
+        'rajasthan-news',
+        'maharashtra-news',
+      ]),
+    },
+    {
+      id: 'entertainment',
+      labelEn: 'Entertainment',
+      labelHi: 'मनोरंजन',
+      to: '/category/entertainment',
+      matchPrefixes: [
+        '/category/entertainment',
+        '/category/bollywood',
+        '/category/lifestyle',
+        '/category/viral-news',
+        '/category/cricket',
+        '/category/sports-news',
+      ],
+      children: pick([
+        'entertainment',
+        'bollywood',
+        'lifestyle',
+        'viral-news',
+        'cricket',
+        'sports-news',
+      ]),
+    },
+    {
+      id: 'dharma',
+      labelEn: 'Dharma & Life',
+      labelHi: 'धर्म',
+      to: '/category/religion',
+      matchPrefixes: [
+        '/category/religion',
+        '/category/health',
+        '/category/education',
+        '/category/jobs-employment',
+        '/category/business-news',
+        '/category/technology',
+        '/category/automobile',
+      ],
+      children: pick([
+        'religion',
+        'health',
+        'education',
+        'jobs-employment',
+        'business-news',
+        'technology',
+        'automobile',
+      ]),
+    },
+  ];
+}
+
+export function isHeaderTabActive(tab: HeaderNavTab, pathname: string): boolean {
+  const clean = (pathname || '/').split('?')[0].replace(/\/+$/, '') || '/';
+  if (tab.id === 'home') return clean === '/';
+  return tab.matchPrefixes.some((prefix) => {
+    if (prefix === '/') return clean === '/';
+    return clean === prefix || clean.startsWith(`${prefix}/`);
+  });
+}
+
+const BILINGUAL_TOPIC_MAP: Record<string, string> = {
+  'Parliament Session': 'संसद सत्र',
+  'Vande Bharat Sleeper': 'वंदे भारत स्लीपर',
+  'Bihar Metro': 'बिहार मेट्रो',
+  'UP Infrastructure': 'यूपी इन्फ्रास्ट्रक्चर',
+  'Cricket Live': 'क्रिकेट लाइव',
+  'RBI Policy': 'आरबीआई नीति',
+  'Railway Jobs 2026': 'रेलवे भर्ती 2026',
+  'AI Semiconductor': 'एआई सेमीकंडक्टर',
+  'Kashi Heritage': 'काशी कॉरिडोर',
+  'IPL Auction': 'आईपीएल नीलामी',
+  'Sensex Nifty': 'सेंसेक्स निफ्टी',
+};
+
+export function getTrendingTopicTabs(trendingSearches: string[]): TrendingTopicTab[] {
+  const baseTopics: TrendingTopicTab[] = [
+    { id: 'topic-specials', labelEn: 'Setu Specials', labelHi: 'सेतु विशेष', to: '/category/opinion' },
+    { id: 'topic-live', labelEn: 'Live Coverage', labelHi: 'लाइव कवरेज', to: '/live' },
+    { id: 'topic-rail', labelEn: 'Rail Corridor Bill', labelHi: 'रेल कॉरिडोर बिल', to: '/search?q=Rail%20Corridor', query: 'Rail Corridor' },
+    { id: 'topic-vande', labelEn: 'Vande Bharat', labelHi: 'वंदे भारत स्लीपर', to: '/search?q=Vande%20Bharat', query: 'Vande Bharat' },
+    { id: 'topic-cricket', labelEn: 'Team India Cricket', labelHi: 'टीम इंडिया क्रिकेट', to: '/category/cricket' },
+    { id: 'topic-rbi', labelEn: 'RBI & Sensex', labelHi: 'आरबीआई व सेंसेक्स', to: '/category/business-news' },
+    { id: 'topic-bihar', labelEn: 'Bihar Elections & Civic', labelHi: 'बिहार समाचार', to: '/category/bihar-news' },
+    { id: 'topic-up', labelEn: 'UP & Kashi', labelHi: 'काशी व यूपी', to: '/category/uttar-pradesh-news' },
+    { id: 'topic-jobs', labelEn: 'Railway Jobs 2026', labelHi: 'रेलवे भर्ती 2026', to: '/category/jobs-employment' },
+    { id: 'topic-ai', labelEn: 'India AI Chips', labelHi: 'एआई सेमीकंडक्टर', to: '/category/technology' },
+    { id: 'topic-dharma', labelEn: 'Kashi & Faith', labelHi: 'धर्म-आस्था', to: '/category/religion' },
+  ];
+
+  const seen = new Set(baseTopics.map((t) => t.labelEn.toLowerCase()));
+  const dynamicExtras: TrendingTopicTab[] = [];
+  for (const term of trendingSearches) {
+    const clean = term.trim();
+    if (!clean || seen.has(clean.toLowerCase())) continue;
+    seen.add(clean.toLowerCase());
+    dynamicExtras.push({
+      id: `trend-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      labelEn: clean,
+      labelHi: BILINGUAL_TOPIC_MAP[clean] || clean,
+      to: `/search?q=${encodeURIComponent(clean)}`,
+      query: clean,
+    });
+  }
+
+  return [...baseTopics, ...dynamicExtras].slice(0, 14);
+}
+
+export function getTabLabel(item: { labelEn: string; labelHi: string }, lang: Language): string {
+  return lang === 'hi' ? item.labelHi : item.labelEn;
+}

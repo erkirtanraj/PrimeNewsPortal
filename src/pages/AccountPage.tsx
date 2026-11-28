@@ -54,12 +54,15 @@ export function AccountPage() {
 
   return (
     <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8 space-y-10">
-      <header className="border-b border-neutral-200 dark:border-neutral-800 pb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <header className="rgb-page-masthead p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
+          <p className="text-xs font-bold uppercase tracking-wider rgb-accent-text">
+            {lang === 'hi' ? 'व्यक्तिगत समाचार प्रोफ़ाइल' : 'Personalized Reader Desk'}
+          </p>
           <h1 className="font-editorial text-3xl font-bold text-neutral-950 dark:text-white">
             {lang === 'hi' ? 'मेरा पाठक खाता' : 'Reader Account & Personalization'}
           </h1>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+          <p className="text-sm text-neutral-600 dark:text-neutral-300">
             {firebaseUser
               ? `Signed in as ${firebaseUser.displayName || firebaseUser.email} (${firebaseUser.email})`
               : lang === 'hi'
@@ -74,7 +77,7 @@ export function AccountPage() {
               {isFirebaseAdmin && (
                 <Link
                   to="/admin"
-                  className="h-10 px-4 inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#b91c1c]"
+                  className="rgb-accent-bg h-10 px-4 inline-flex items-center gap-2 text-xs font-semibold"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   <span>Open Editorial CMS</span>
@@ -83,7 +86,7 @@ export function AccountPage() {
               <button
                 type="button"
                 onClick={signOutReader}
-                className="h-10 px-4 inline-flex items-center gap-2 text-xs font-semibold border border-neutral-300 dark:border-neutral-700 hover:border-[#b91c1c]"
+                className="h-10 px-4 inline-flex items-center gap-2 text-xs font-semibold bg-white dark:bg-[#121722] border rgb-accent-border rgb-hover-accent transition-colors"
               >
                 <LogOut className="w-4 h-4" />
                 <span>{lang === 'hi' ? 'साइन आउट' : 'Sign Out'}</span>

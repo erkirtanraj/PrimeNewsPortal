@@ -63,21 +63,26 @@ export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
     const safeStream = sanitizeSafeUrl(settings.liveTvStreamUrl);
     return (
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8 space-y-8">
+        <header className="rgb-page-masthead p-5 sm:p-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider rgb-accent-text">
+              <Radio className="w-4 h-4" aria-hidden="true" />
+              <span>{settings.liveTvChannelName}</span>
+              <span aria-hidden="true">·</span>
+              <span>{settings.liveTvActive ? (lang === 'hi' ? 'सीधा प्रसारण' : 'ON AIR') : 'OFF AIR'}</span>
+            </div>
+            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-neutral-950 dark:text-white">
+              {lang === 'hi' ? settings.liveTvTitleHi : settings.liveTvTitleEn}
+            </h1>
+          </div>
+          <span className="text-xs font-data text-neutral-500 dark:text-neutral-400">
+            {lang === 'hi' ? 'अधिकृत समाचार प्रसारण' : 'Authorized Broadcaster Feed'}
+          </span>
+        </header>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-8 space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-3">
-              <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-[#b91c1c] dark:text-red-400">
-                <Radio className="w-4 h-4" aria-hidden="true" />
-                <span>{settings.liveTvChannelName}</span>
-                <span aria-hidden="true">·</span>
-                <span>{settings.liveTvActive ? (lang === 'hi' ? 'सीधा प्रसारण' : 'ON AIR') : 'OFF AIR'}</span>
-              </div>
-              <span className="text-xs text-neutral-500">
-                {lang === 'hi' ? 'अधिकृत समाचार प्रसारण' : 'Authorized Broadcaster Feed'}
-              </span>
-            </div>
-
-            <div className="aspect-video bg-black border border-neutral-800 overflow-hidden">
+            <div className="aspect-video bg-black border rgb-accent-border overflow-hidden">
               {safeStream !== '#' ? (
                 <iframe
                   title={settings.liveTvChannelName}
@@ -132,12 +137,27 @@ export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
     : '';
 
   return (
-    <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8 space-y-10">
+    <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <header className="rgb-page-masthead p-5 sm:p-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <p className="text-xs font-bold uppercase tracking-wider rgb-accent-text">
+            {lang === 'hi' ? 'वीडियो न्यूज़ व ब्रॉडकास्ट' : 'Video News & Broadcast Desk'}
+          </p>
+          <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-neutral-950 dark:text-white">
+            {lang === 'hi' ? 'विशेष रिपोर्ट, एक्सप्लेनर और शॉर्ट रील्स' : 'Field Reports, Explainers & News Reels'}
+          </h2>
+        </div>
+        <Link to="/live-tv" className="rgb-accent-bg h-9 px-4 inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap">
+          <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{lang === 'hi' ? 'लाइव टीवी देखें' : 'Watch Live TV'}</span>
+        </Link>
+      </header>
+
       {/* Active Video Player Section */}
       {selectedVideo && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-8 space-y-4">
-            <div className="aspect-video bg-black overflow-hidden border border-neutral-800">
+            <div className="aspect-video bg-black overflow-hidden border rgb-accent-border">
               {embedUrl ? (
                 <iframe
                   title={lang === 'hi' ? selectedVideo.titleHi : selectedVideo.titleEn}
@@ -158,7 +178,7 @@ export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
             {/* Player Controls */}
             <div className="flex flex-wrap items-center justify-between gap-3 py-2 border-b border-neutral-200 dark:border-neutral-800 text-xs">
               <div className="flex items-center gap-3 text-neutral-600 dark:text-neutral-400 font-data">
-                <span>{selectedVideo.playlist}</span>
+                <span className="rgb-accent-text font-semibold">{selectedVideo.playlist}</span>
                 <span aria-hidden="true">·</span>
                 <span>{formatDuration(selectedVideo.durationSeconds)}</span>
                 <span aria-hidden="true">·</span>
@@ -171,7 +191,7 @@ export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
                   onClick={() => setShowCaptions((v) => !v)}
                   aria-pressed={showCaptions}
                   className={`h-8 px-2.5 inline-flex items-center gap-1.5 border ${
-                    showCaptions ? 'border-[#b91c1c] text-[#b91c1c]' : 'border-neutral-200 dark:border-neutral-700'
+                    showCaptions ? 'rgb-accent-border rgb-accent-text font-semibold' : 'border-neutral-200 dark:border-neutral-700'
                   }`}
                 >
                   <Captions className="w-3.5 h-3.5" />

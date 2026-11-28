@@ -45,32 +45,32 @@ export function CategoryPage() {
 
   return (
     <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <header className="border-b border-neutral-200 dark:border-neutral-800 pb-6 space-y-3">
-        <nav aria-label="Breadcrumb" className="text-xs text-neutral-500 flex items-center gap-2">
-          <Link to="/" className="hover:text-[#b91c1c]">{lang === 'hi' ? 'होम' : 'Home'}</Link>
+      <header className="rgb-page-masthead p-6 sm:p-7 space-y-3">
+        <nav aria-label="Breadcrumb" className="text-xs text-neutral-500 dark:text-neutral-400 flex items-center gap-2">
+          <Link to="/" className="rgb-hover-accent transition-colors">{lang === 'hi' ? 'होम' : 'Home'}</Link>
           <span aria-hidden="true">/</span>
-          <span className="text-neutral-800 dark:text-neutral-200 font-medium">{title}</span>
+          <span className="rgb-accent-text font-semibold">{title}</span>
         </nav>
         <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-neutral-950 dark:text-white">
           {title}
         </h1>
         {desc && (
-          <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-400 max-w-2xl">
+          <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-300 max-w-2xl">
             {desc}
           </p>
         )}
 
         {/* Subcategories or Regional State quick switcher */}
         {(childCategories.length > 0 || category?.isRegional) && (
-          <div className="flex flex-wrap items-center gap-3 pt-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 text-xs">
             {(childCategories.length > 0 ? childCategories : regionalCats).map((sub) => (
               <Link
                 key={sub.id}
                 to={`/category/${sub.slug}`}
                 className={`px-3 py-1.5 border transition-colors ${
                   sub.slug === slug
-                    ? 'border-[#b91c1c] bg-[#b91c1c] text-white font-semibold'
-                    : 'border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:border-[#b91c1c]'
+                    ? 'rgb-accent-solid border-transparent font-semibold'
+                    : 'bg-white/80 dark:bg-[#121722] border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 rgb-hover-accent'
                 }`}
               >
                 {lang === 'hi' ? sub.nameHi : sub.nameEn}
@@ -83,7 +83,7 @@ export function CategoryPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-8 space-y-8">
           {paginated.length === 0 ? (
-            <div className="border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#121722] p-10 text-center space-y-3">
+            <div className="border rgb-card bg-white dark:bg-[#121722] p-10 text-center space-y-3">
               <p className="font-editorial text-xl font-bold text-neutral-900 dark:text-neutral-100">
                 {lang === 'hi' ? 'इस श्रेणी में अभी कोई समाचार प्रकाशित नहीं है' : 'No published stories in this desk yet'}
               </p>
@@ -92,7 +92,7 @@ export function CategoryPage() {
                   ? 'संपादकीय CMS से इस श्रेणी में नई रिपोर्ट प्रकाशित की जा सकती है।'
                   : 'Editors can publish new dispatches directly into this category from the Newsroom CMS.'}
               </p>
-              <Link to="/" className="inline-block text-xs font-semibold text-[#b91c1c] hover:underline">
+              <Link to="/" className="inline-block text-xs font-semibold rgb-accent-text hover:underline">
                 {lang === 'hi' ? 'होमपेज देखें' : 'Browse Front Page'}
               </Link>
             </div>

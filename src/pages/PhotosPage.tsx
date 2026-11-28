@@ -42,22 +42,22 @@ export function PhotosPage() {
 
     return (
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-5">
+        <div className="rgb-page-masthead p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <Link to="/photos" className="text-xs font-semibold text-[#b91c1c] hover:underline">
+            <Link to="/photos" className="text-xs font-semibold rgb-accent-text hover:underline">
               ← {lang === 'hi' ? 'सभी फोटो गैलरी' : 'All Photo Stories'}
             </Link>
             <h1 className="font-editorial text-2xl sm:text-4xl font-bold text-neutral-950 dark:text-white">
               {lang === 'hi' ? activeGallery.titleHi : activeGallery.titleEn}
             </h1>
-            <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-2xl">
+            <p className="text-sm text-neutral-600 dark:text-neutral-300 max-w-2xl">
               {lang === 'hi' ? activeGallery.descriptionHi : activeGallery.descriptionEn}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setStoryModeOpen(true)}
-            className="h-10 px-4 inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#b91c1c] hover:bg-[#991b1b] whitespace-nowrap"
+            className="rgb-accent-bg h-10 px-4 inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap"
           >
             <Maximize2 className="w-3.5 h-3.5" />
             <span>{lang === 'hi' ? 'फुल-स्क्रीन विजुअल स्टोरी' : 'Open Full-Screen Visual Story'}</span>
@@ -105,7 +105,7 @@ export function PhotosPage() {
                     onClick={() => setSlideIndex(idx)}
                     aria-label={`View slide ${idx + 1}: ${sl.headlineEn}`}
                     className={`aspect-[4/3] overflow-hidden border-2 ${
-                      idx === slideIndex ? 'border-[#b91c1c]' : 'border-transparent opacity-70 hover:opacity-100'
+                      idx === slideIndex ? 'rgb-accent-border' : 'border-transparent opacity-70 hover:opacity-100'
                     }`}
                   >
                     <EditorialImage src={sl.imageUrl} alt={sl.headlineEn} />
@@ -114,8 +114,8 @@ export function PhotosPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-4 space-y-4 bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-6">
-              <p className="font-data text-xs text-[#b91c1c] dark:text-red-400 font-semibold">
+            <div className="lg:col-span-4 space-y-4 rgb-card bg-white dark:bg-[#121722] border p-6">
+              <p className="font-data text-xs rgb-accent-text font-semibold">
                 Frame {slideIndex + 1} of {slides.length}
               </p>
               <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white leading-snug">
@@ -131,7 +131,7 @@ export function PhotosPage() {
                 <a
                   href={currentSlide.imageUrl}
                   download={`${activeGallery.slug}-${slideIndex + 1}.jpg`}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold border border-neutral-300 dark:border-neutral-700 hover:border-[#b91c1c]"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold border border-neutral-300 dark:border-neutral-700 rgb-hover-accent transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{lang === 'hi' ? 'तस्वीर डाउनलोड करें' : 'Download Press Image'}</span>
@@ -186,7 +186,7 @@ export function PhotosPage() {
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-black/30" />
 
               <div className="absolute bottom-0 inset-x-0 p-6 space-y-3 text-white z-10">
-                <p className="font-data text-xs text-red-400 uppercase tracking-wider">
+                <p className="font-data text-xs text-white/85 uppercase tracking-wider">
                   {activeGallery.isVisualStory ? 'Visual Story' : 'Photo Essay'} · {slideIndex + 1}/{slides.length}
                 </p>
                 <h2 className="font-editorial text-2xl font-bold leading-snug">
@@ -206,7 +206,7 @@ export function PhotosPage() {
                   <button
                     type="button"
                     onClick={goNext}
-                    className="px-3.5 py-2 text-xs font-semibold bg-[#b91c1c] hover:bg-[#991b1b]"
+                    className="rgb-accent-bg px-3.5 py-2 text-xs font-semibold"
                   >
                     Next →
                   </button>
@@ -221,11 +221,14 @@ export function PhotosPage() {
 
   return (
     <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <header className="border-b border-neutral-200 dark:border-neutral-800 pb-6 space-y-2">
+      <header className="rgb-page-masthead p-6 sm:p-7 space-y-2">
+        <p className="text-xs font-bold uppercase tracking-wider rgb-accent-text">
+          {lang === 'hi' ? 'फोटो पत्रकारिता डेस्क' : 'Photojournalism Exhibition'}
+        </p>
         <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-neutral-950 dark:text-white">
           {lang === 'hi' ? 'फोटो गैलरी और विजुअल स्टोरीज़' : 'Photo Galleries & Visual Stories'}
         </h1>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="text-sm text-neutral-600 dark:text-neutral-300">
           {lang === 'hi'
             ? 'भारत भर से हमारी फोटो पत्रकारिता टीम की चुनिंदा कहानियाँ।'
             : 'Field photojournalism and full-screen swipeable visual stories from our regional bureaus.'}
@@ -236,7 +239,7 @@ export function PhotosPage() {
         {galleries.map((gal) => (
           <article
             key={gal.id}
-            className="group bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 flex flex-col"
+            className="group rgb-card bg-white dark:bg-[#121722] border flex flex-col"
           >
             <button
               type="button"
@@ -254,7 +257,7 @@ export function PhotosPage() {
               </div>
             </button>
             <div className="p-5 space-y-2 flex-1">
-              <p className="text-xs font-semibold text-[#b91c1c] dark:text-red-400">
+              <p className="text-xs font-semibold rgb-accent-text">
                 {gal.isVisualStory
                   ? lang === 'hi'
                     ? 'विजुअल स्टोरी'
@@ -264,7 +267,7 @@ export function PhotosPage() {
                     : 'Photo Gallery'}
               </p>
               <h2 className="font-editorial text-xl font-bold leading-snug text-neutral-950 dark:text-white">
-                <Link to={`/photos/${gal.slug}`} className="hover:text-[#b91c1c]">
+                <Link to={`/photos/${gal.slug}`} className="rgb-hover-accent transition-colors">
                   {lang === 'hi' ? gal.titleHi : gal.titleEn}
                 </Link>
               </h2>
