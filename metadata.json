@@ -1,0 +1,8 @@
+{
+  "name": "Samachar Setu — Indian Digital News Portal & CMS",
+  "description": "Bilingual Hindi and English Indian digital news portal with breaking news, live coverage, video news, photo visual stories, SEO sitemaps, and a full editorial CMS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

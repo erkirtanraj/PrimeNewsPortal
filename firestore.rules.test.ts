@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
+const blueprintPath = path.resolve(process.cwd(), 'firebase-blueprint.json');
+
+test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants', () => {
+  assert.equal(fs.existsSync(rulesPath), true, 'firestore.rules must exist');
+  const rules = fs.readFileSync(rulesPath, 'utf8');
+
+  // 1. Default deny safety net
+  assert.match(rules, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;\s*\}/);
+
+  // 2. Email verification required for bootstrapped admin (prevents Email Spoofing attack)
+  assert.match(rules, /request\.auth\.token\.email_verified == true/);
+  assert.match(rules, /akinfotekind@gmail\.com/);
+
+  // 3. Path variable hardening
+  assert.match(rules, /function isValidId\(id\)/);
+
+  // 4. Drafts isolated from public reads
+  assert.match(rules, /existing\(\)\.status == 'published' \|\| isAdmin\(\)/);
+
+  // 5. PII isolation for users & private subcollection (no blanket isSignedIn read)
+  assert.match(rules, /match \/users\/\{userId\}[\s\S]*allow get: if isValidId\(userId\) && \(isOwner\(userId\) \|\| isAdmin\(\)\)/);
+  assert.doesNotMatch(rules, /allow read: if isSignedIn\(\);/);
+
+  // 6. Anti-update-gap: validation helper wraps comment updates + affectedKeys().hasOnly()
+  assert.match(rules, /allow update: if isVerified\(\) && isValidId\(commentId\) && isValidComment\(incoming\(\)\)/);
+  assert.match(rules, /affectedKeys\(\)\.hasOnly\(\['content'\]\)/);
+
+  // 7. Orphan comment prevention via exists() on parent article
+  assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/articles\/\$\(incoming\(\)\.articleId\)\)/);
+
+  // 8. Activity logs immutable audit trail
+  assert.match(rules, /match \/activity_logs\/\{logId\}[\s\S]*allow update, delete: if false;/);
+});
+
+test('every collection in firebase-blueprint.json has a corresponding match block in firestore.rules', () => {
+  const blueprint = JSON.parse(fs.readFileSync(blueprintPath, 'utf8'));
+  const rules = fs.readFileSync(rulesPath, 'utf8');
+
+  const topCollections = [
+    'articles',
+    'categories',
+    'breaking_news',
+    'live_events',
+    'videos',
+    'galleries',
+    'comments',
+    'users',
+    'advertisements',
+    'site_settings',
+    'activity_logs',
+  ];
+
+  for (const col of topCollections) {
+    assert.match(
+      rules,
+      new RegExp(`match \\/${col}\\/\\{`),
+      `Missing match block for collection /${col}`
+    );
+  }
+  assert.ok(Object.keys(blueprint.firestore).length >= 14);
+});

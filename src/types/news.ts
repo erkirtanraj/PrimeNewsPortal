@@ -1,0 +1,327 @@
+export type Language = 'en' | 'hi';
+
+export type ArticleStatus =
+  | 'draft'
+  | 'in_review'
+  | 'approved'
+  | 'scheduled'
+  | 'published'
+  | 'archived';
+
+export interface ArticleRevision {
+  id: string;
+  titleEn: string;
+  titleHi: string;
+  summaryEn: string;
+  summaryHi: string;
+  bodyEn: string;
+  bodyHi: string;
+  editedBy: string;
+  editedAt: string;
+  note: string;
+}
+
+export interface Article {
+  id: string;
+  slug: string;
+  titleEn: string;
+  titleHi: string;
+  summaryEn: string;
+  summaryHi: string;
+  bodyEn: string;
+  bodyHi: string;
+  categorySlug: string;
+  subcategorySlug?: string;
+  tags: string[];
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  authorBio?: string;
+  featuredImage: string;
+  imageAlt: string;
+  imageCaption: string;
+  imageCredit: string;
+  status: ArticleStatus;
+  language: 'both' | 'hi' | 'en';
+  isBreaking: boolean;
+  isFeatured: boolean;
+  isTrending: boolean;
+  isEditorsPick: boolean;
+  isSponsored: boolean;
+  commentsEnabled: boolean;
+  homepagePriority: number;
+  views: number;
+  readTimeMinutes: number;
+  seoTitle?: string;
+  seoDescription?: string;
+  focusKeyword?: string;
+  canonicalUrl?: string;
+  ogImage?: string;
+  noindex?: boolean;
+  publishedAt: string;
+  scheduledAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  revisions?: ArticleRevision[];
+}
+
+export interface Category {
+  id: string;
+  slug: string;
+  nameEn: string;
+  nameHi: string;
+  parentSlug?: string;
+  descriptionEn: string;
+  descriptionHi: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  isRegional: boolean;
+  commentsEnabled: boolean;
+  order: number;
+}
+
+export interface BreakingNewsItem {
+  id: string;
+  headlineEn: string;
+  headlineHi: string;
+  articleSlug?: string;
+  categorySlug?: string;
+  priority: number;
+  active: boolean;
+  showPopup?: boolean;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface LiveUpdate {
+  id: string;
+  eventId: string;
+  headlineEn: string;
+  headlineHi: string;
+  bodyEn: string;
+  bodyHi: string;
+  isKeyUpdate: boolean;
+  mediaUrl?: string;
+  authorName: string;
+  createdAt: string;
+}
+
+export interface LiveEvent {
+  id: string;
+  slug: string;
+  titleEn: string;
+  titleHi: string;
+  summaryEn: string;
+  summaryHi: string;
+  status: 'live' | 'completed';
+  categorySlug: string;
+  featuredImage: string;
+  startedAt: string;
+  updatedAt: string;
+  updates: LiveUpdate[];
+}
+
+export interface VideoItem {
+  id: string;
+  slug: string;
+  titleEn: string;
+  titleHi: string;
+  descriptionEn: string;
+  descriptionHi: string;
+  categorySlug: string;
+  playlist: string;
+  thumbnailUrl: string;
+  videoUrl?: string;
+  youtubeId?: string;
+  durationSeconds: number;
+  isShort: boolean;
+  views: number;
+  captionsEn?: string;
+  captionsHi?: string;
+  publishedAt: string;
+}
+
+export interface GallerySlide {
+  id: string;
+  imageUrl: string;
+  headlineEn: string;
+  headlineHi: string;
+  captionEn: string;
+  captionHi: string;
+  photographer: string;
+  downloadAllowed: boolean;
+}
+
+export interface GalleryItem {
+  id: string;
+  slug: string;
+  titleEn: string;
+  titleHi: string;
+  descriptionEn: string;
+  descriptionHi: string;
+  categorySlug: string;
+  coverImage: string;
+  isVisualStory: boolean;
+  slides: GallerySlide[];
+  publishedAt: string;
+}
+
+export interface CommentReply {
+  id: string;
+  userId: string;
+  userName: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface CommentItem {
+  id: string;
+  articleId: string;
+  articleSlug: string;
+  userId: string;
+  userName: string;
+  content: string;
+  status: 'approved' | 'pending' | 'rejected' | 'reported';
+  likes: number;
+  dislikes: number;
+  reportCount: number;
+  replies: CommentReply[];
+  createdAt: string;
+}
+
+export type AdPlacement =
+  | 'header'
+  | 'sidebar'
+  | 'in_article'
+  | 'homepage'
+  | 'video'
+  | 'footer'
+  | 'mobile_sticky';
+
+export interface Advertisement {
+  id: string;
+  name: string;
+  placement: AdPlacement;
+  provider: 'adsense' | 'gam' | 'direct';
+  headlineEn: string;
+  headlineHi: string;
+  bodyEn: string;
+  bodyHi: string;
+  ctaEn: string;
+  ctaHi: string;
+  targetUrl: string;
+  slotCode: string;
+  active: boolean;
+  impressions: number;
+  clicks: number;
+  startsAt?: string;
+  endsAt?: string;
+}
+
+export interface HomepageSectionConfig {
+  id: string;
+  key:
+    | 'lead_grid'
+    | 'trending_strip'
+    | 'regional_desks'
+    | 'video_desk'
+    | 'photo_stories'
+    | 'category_spotlight'
+    | 'opinion_specials';
+  titleEn: string;
+  titleHi: string;
+  enabled: boolean;
+  limit: number;
+  order: number;
+  categorySlug?: string;
+}
+
+export interface SiteSettings {
+  brandNameEn: string;
+  brandNameHi: string;
+  taglineEn: string;
+  taglineHi: string;
+  accentColor: string;
+  contactEmail: string;
+  editorialPhone: string;
+  officeAddress: string;
+  socialLinks: {
+    x: string;
+    facebook: string;
+    youtube: string;
+    whatsapp: string;
+  };
+  liveTvTitleEn: string;
+  liveTvTitleHi: string;
+  liveTvStreamUrl: string;
+  liveTvActive: boolean;
+  liveTvChannelName: string;
+  homepageSections: HomepageSectionConfig[];
+  updatedAt: string;
+}
+
+export interface RedirectRule {
+  id: string;
+  fromPath: string;
+  toPath: string;
+  statusCode: 301 | 302;
+  createdAt: string;
+}
+
+export interface MediaAsset {
+  id: string;
+  title: string;
+  url: string;
+  folder: string;
+  mimeType: string;
+  altEn: string;
+  altHi: string;
+  captionEn: string;
+  captionHi: string;
+  credit: string;
+  width: number;
+  height: number;
+  createdAt: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  actorEmail: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  createdAt: string;
+}
+
+export interface BookmarkRecord {
+  articleId: string;
+  slug: string;
+  categorySlug: string;
+  titleEn: string;
+  titleHi: string;
+  featuredImage: string;
+  savedAt: string;
+}
+
+export interface ReadingHistoryRecord {
+  articleId: string;
+  slug: string;
+  categorySlug: string;
+  titleEn: string;
+  titleHi: string;
+  readAt: string;
+}
+
+export interface UserPreferences {
+  preferredLanguage: Language;
+  preferredCategories: string[];
+  notificationsEnabled: boolean;
+}
+
+export interface EditorialRole {
+  id: string;
+  name: 'Admin' | 'Editor' | 'Reporter' | 'Reader';
+  permissions: string[];
+  membersCount: number;
+}

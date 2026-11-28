@@ -1,0 +1,304 @@
+{
+  "entities": {
+    "Article": {
+      "title": "Article",
+      "description": "Bilingual Hindi and English news article with SEO, editorial workflow status, and structured body blocks.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 160, "pattern": "^[a-z0-9-]+$" },
+        "titleEn": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "titleHi": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "summaryEn": { "type": "string", "maxLength": 600 },
+        "summaryHi": { "type": "string", "maxLength": 600 },
+        "bodyEn": { "type": "string", "maxLength": 35000 },
+        "bodyHi": { "type": "string", "maxLength": 35000 },
+        "categorySlug": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "subcategorySlug": { "type": "string", "maxLength": 80 },
+        "tags": { "type": "array" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "authorRole": { "type": "string", "maxLength": 100 },
+        "featuredImage": { "type": "string", "maxLength": 500 },
+        "imageAlt": { "type": "string", "maxLength": 240 },
+        "imageCaption": { "type": "string", "maxLength": 300 },
+        "imageCredit": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["draft", "in_review", "approved", "scheduled", "published", "archived"] },
+        "language": { "type": "string", "enum": ["both", "hi", "en"] },
+        "isBreaking": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "isTrending": { "type": "boolean" },
+        "isEditorsPick": { "type": "boolean" },
+        "isSponsored": { "type": "boolean" },
+        "commentsEnabled": { "type": "boolean" },
+        "homepagePriority": { "type": "number" },
+        "views": { "type": "number" },
+        "readTimeMinutes": { "type": "number" },
+        "seoTitle": { "type": "string", "maxLength": 160 },
+        "seoDescription": { "type": "string", "maxLength": 320 },
+        "focusKeyword": { "type": "string", "maxLength": 100 },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleEn", "titleHi", "categorySlug", "authorName", "status", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "News category or regional state channel with SEO metadata and ordering.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "nameHi": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "parentSlug": { "type": "string", "maxLength": 80 },
+        "descriptionEn": { "type": "string", "maxLength": 320 },
+        "descriptionHi": { "type": "string", "maxLength": 320 },
+        "isRegional": { "type": "boolean" },
+        "commentsEnabled": { "type": "boolean" },
+        "order": { "type": "number" }
+      },
+      "required": ["slug", "nameEn", "nameHi", "order"]
+    },
+    "BreakingNews": {
+      "title": "BreakingNews",
+      "description": "Priority breaking news ticker item with expiration timestamp.",
+      "type": "object",
+      "properties": {
+        "headlineEn": { "type": "string", "minLength": 4, "maxLength": 220 },
+        "headlineHi": { "type": "string", "minLength": 4, "maxLength": 220 },
+        "articleSlug": { "type": "string", "maxLength": 160 },
+        "categorySlug": { "type": "string", "maxLength": 80 },
+        "priority": { "type": "number" },
+        "active": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["headlineEn", "headlineHi", "priority", "active", "expiresAt", "createdAt"]
+    },
+    "LiveEvent": {
+      "title": "LiveEvent",
+      "description": "Live blog coverage event with timestamped news updates.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 160, "pattern": "^[a-z0-9-]+$" },
+        "titleEn": { "type": "string", "minLength": 4, "maxLength": 220 },
+        "titleHi": { "type": "string", "minLength": 4, "maxLength": 220 },
+        "summaryEn": { "type": "string", "maxLength": 500 },
+        "summaryHi": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["live", "completed"] },
+        "categorySlug": { "type": "string", "maxLength": 80 },
+        "featuredImage": { "type": "string", "maxLength": 500 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleEn", "titleHi", "status", "startedAt", "updatedAt"]
+    },
+    "LiveUpdate": {
+      "title": "LiveUpdate",
+      "description": "Individual timestamped entry in a live coverage event.",
+      "type": "object",
+      "properties": {
+        "headlineEn": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "headlineHi": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "bodyEn": { "type": "string", "maxLength": 4000 },
+        "bodyHi": { "type": "string", "maxLength": 4000 },
+        "isKeyUpdate": { "type": "boolean" },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["headlineEn", "headlineHi", "bodyEn", "bodyHi", "isKeyUpdate", "createdAt"]
+    },
+    "VideoItem": {
+      "title": "VideoItem",
+      "description": "Video news broadcast or short vertical reel.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 160, "pattern": "^[a-z0-9-]+$" },
+        "titleEn": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "titleHi": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "descriptionEn": { "type": "string", "maxLength": 1000 },
+        "descriptionHi": { "type": "string", "maxLength": 1000 },
+        "categorySlug": { "type": "string", "maxLength": 80 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "durationSeconds": { "type": "number" },
+        "isShort": { "type": "boolean" },
+        "views": { "type": "number" },
+        "publishedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleEn", "titleHi", "categorySlug", "durationSeconds", "isShort", "publishedAt"]
+    },
+    "Gallery": {
+      "title": "Gallery",
+      "description": "Photo gallery or full-screen visual story.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 160, "pattern": "^[a-z0-9-]+$" },
+        "titleEn": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "titleHi": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "categorySlug": { "type": "string", "maxLength": 80 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "isVisualStory": { "type": "boolean" },
+        "slides": { "type": "array" },
+        "publishedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleEn", "titleHi", "categorySlug", "isVisualStory", "publishedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Reader comment on a news article with moderation state.",
+      "type": "object",
+      "properties": {
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "content": { "type": "string", "minLength": 2, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["approved", "pending", "rejected", "reported"] },
+        "likes": { "type": "number" },
+        "dislikes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["articleId", "userId", "userName", "content", "status", "likes", "dislikes", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Reader preferences and role metadata (strictly owner/admin access).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "hi"] },
+        "preferredCategories": { "type": "array" },
+        "notificationsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "preferredLanguage", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for reader email and private contact settings.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved article bookmark belonging to a reader.",
+      "type": "object",
+      "properties": {
+        "articleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 160 },
+        "titleEn": { "type": "string", "maxLength": 240 },
+        "titleHi": { "type": "string", "maxLength": 240 },
+        "categorySlug": { "type": "string", "maxLength": 80 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["articleId", "slug", "titleEn", "savedAt"]
+    },
+    "Advertisement": {
+      "title": "Advertisement",
+      "description": "Configurable ad placement unit managed in the CMS.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "placement": { "type": "string", "enum": ["header", "sidebar", "in_article", "homepage", "video", "footer", "mobile_sticky"] },
+        "provider": { "type": "string", "enum": ["adsense", "gam", "direct"] },
+        "headlineEn": { "type": "string", "maxLength": 180 },
+        "headlineHi": { "type": "string", "maxLength": 180 },
+        "targetUrl": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "impressions": { "type": "number" },
+        "clicks": { "type": "number" }
+      },
+      "required": ["name", "placement", "provider", "active", "impressions", "clicks"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Portal branding, accent color, homepage layout sections, and Live TV configuration.",
+      "type": "object",
+      "properties": {
+        "brandNameEn": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "brandNameHi": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "accentColor": { "type": "string", "maxLength": 20 },
+        "liveTvActive": { "type": "boolean" },
+        "liveTvStreamUrl": { "type": "string", "maxLength": 500 },
+        "homepageSections": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandNameEn", "brandNameHi", "accentColor", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Admin editorial audit trail.",
+      "type": "object",
+      "properties": {
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorEmail", "action", "entityType", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "News articles collection. Published articles are publicly readable; drafts/archived are admin-only."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Publicly readable categories and regional state desks; admin-only writes."
+    },
+    "/breaking_news/{itemId}": {
+      "schema": { "$ref": "#/entities/BreakingNews" },
+      "description": "Breaking news ticker items; publicly readable, admin-only writes."
+    },
+    "/live_events/{eventId}": {
+      "schema": { "$ref": "#/entities/LiveEvent" },
+      "description": "Live blog events; publicly readable, admin-only writes."
+    },
+    "/live_events/{eventId}/updates/{updateId}": {
+      "schema": { "$ref": "#/entities/LiveUpdate" },
+      "description": "Timestamped live blog entries under a parent live event."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoItem" },
+      "description": "Video news reports and vertical short reels."
+    },
+    "/galleries/{galleryId}": {
+      "schema": { "$ref": "#/entities/Gallery" },
+      "description": "Photo galleries and full-screen visual stories."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Article reader comments with strict ownership and moderation gates."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User preferences isolated to owner and admin."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated user PII (email) accessible only to owner and admin."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Reader bookmarked articles isolated to owner and admin."
+    },
+    "/advertisements/{adId}": {
+      "schema": { "$ref": "#/entities/Advertisement" },
+      "description": "Configurable ad slots; public read of active slots, admin write."
+    },
+    "/site_settings/{docId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Configurable portal branding and homepage section order."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Admin-only editorial activity audit logs."
+    }
+  }
+}

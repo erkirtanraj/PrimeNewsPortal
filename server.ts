@@ -1,0 +1,1267 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import dotenv from 'dotenv';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { createServer as createViteServer } from 'vite';
+import {
+  DEFAULT_ACTIVITY_LOGS,
+  DEFAULT_ADS,
+  DEFAULT_ARTICLES,
+  DEFAULT_BREAKING_NEWS,
+  DEFAULT_CATEGORIES,
+  DEFAULT_COMMENTS,
+  DEFAULT_GALLERIES,
+  DEFAULT_LIVE_EVENTS,
+  DEFAULT_MEDIA_ASSETS,
+  DEFAULT_REDIRECTS,
+  DEFAULT_ROLES,
+  DEFAULT_SITE_SETTINGS,
+  DEFAULT_VIDEOS,
+  TRENDING_SEARCH_KEYWORDS,
+} from './src/data/seedData.ts';
+import {
+  estimateReadingTime,
+  generateSlug,
+  getActiveBreakingNews,
+  moderateCommentContent,
+  sanitizeSafeUrl,
+  searchArticles,
+} from './src/lib/editorial.ts';
+import {
+  generateImageSitemapXml,
+  generateNewsSitemapXml,
+  generateRobotsTxt,
+  generateSitemapIndexXml,
+} from './src/lib/seo-xml.ts';
+import type {
+  ActivityLog,
+  Advertisement,
+  Article,
+  ArticleStatus,
+  BreakingNewsItem,
+  Category,
+  CommentItem,
+  GalleryItem,
+  LiveEvent,
+  LiveUpdate,
+  MediaAsset,
+  RedirectRule,
+  SiteSettings,
+  VideoItem,
+} from './src/types/news.ts';
+
+dotenv.config();
+
+const PORT = Number(process.env.PORT || 3000);
+const IS_PROD = process.env.NODE_ENV === 'production';
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+// --- Editorial Server State (hydrated with bilingual seed catalog & synced with CMS + Firestore) ---
+const store = {
+  articles: structuredClone(DEFAULT_ARTICLES) as Article[],
+  categories: structuredClone(DEFAULT_CATEGORIES) as Category[],
+  breakingNews: structuredClone(DEFAULT_BREAKING_NEWS) as BreakingNewsItem[],
+  liveEvents: structuredClone(DEFAULT_LIVE_EVENTS) as LiveEvent[],
+  videos: structuredClone(DEFAULT_VIDEOS) as VideoItem[],
+  galleries: structuredClone(DEFAULT_GALLERIES) as GalleryItem[],
+  comments: structuredClone(DEFAULT_COMMENTS) as CommentItem[],
+  ads: structuredClone(DEFAULT_ADS) as Advertisement[],
+  media: structuredClone(DEFAULT_MEDIA_ASSETS) as MediaAsset[],
+  redirects: structuredClone(DEFAULT_REDIRECTS) as RedirectRule[],
+  activityLogs: structuredClone(DEFAULT_ACTIVITY_LOGS) as ActivityLog[],
+  settings: structuredClone(DEFAULT_SITE_SETTINGS) as SiteSettings,
+  searchQueries: new Map<string, number>([
+    ['Parliament Bill', 184],
+    ['Railway Recruitment', 246],
+    ['Vande Bharat Sleeper', 142],
+    ['Pink Ball Test', 219],
+    ['RBI UPI', 98],
+  ]),
+  pageViews: 148290,
+};
+
+// --- Admin Authentication (scrypt + timing-safe compare + in-memory HMAC Bearer sessions) ---
+interface StoredHash {
+  salt: string;
+  derivedHex: string;
+  claimedBy: string;
+}
+
+let claimedAdminHash: StoredHash | null = null;
+const activeSessions = new Map<
+  string,
+  { email: string; role: 'Admin' | 'Editor'; expiresAt: number }
+>();
+
+function hashPasscode(passcode: string, salt?: string): { salt: string; derivedHex: string } {
+  const actualSalt = salt || crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(passcode, actualSalt, 64).toString('hex');
+  return { salt: actualSalt, derivedHex: derived };
+}
+
+function verifyPasscode(passcode: string, expected: { salt: string; derivedHex: string }): boolean {
+  const candidate = crypto.scryptSync(passcode, expected.salt, 64);
+  const target = Buffer.from(expected.derivedHex, 'hex');
+  if (candidate.length !== target.length) return false;
+  return crypto.timingSafeEqual(candidate, target);
+}
+
+function verifyEnvPasscode(input: string, envPasscode: string): boolean {
+  const a = crypto.createHash('sha256').update(input).digest();
+  const b = crypto.createHash('sha256').update(envPasscode).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function issueSessionToken(email: string, role: 'Admin' | 'Editor' = 'Admin'): string {
+  const raw = crypto.randomBytes(24).toString('hex');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(raw).digest('hex');
+  const token = `${raw}.${sig}`;
+  activeSessions.set(token, {
+    email,
+    role,
+    expiresAt: Date.now() + 1000 * 60 * 60 * 12,
+  });
+  return token;
+}
+
+function getSessionFromHeader(req: Request) {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  const token = header.slice('Bearer '.length).trim();
+  const session = activeSessions.get(token);
+  if (!session) return null;
+  if (session.expiresAt < Date.now()) {
+    activeSessions.delete(token);
+    return null;
+  }
+  return { ...session, token };
+}
+
+function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
+  const session = getSessionFromHeader(req);
+  if (!session) {
+    return res.status(401).json({ error: 'Authentication required for editorial CMS access.' });
+  }
+  (req as Request & { adminSession?: typeof session }).adminSession = session;
+  next();
+}
+
+// --- Simple Sliding-Window Rate Limiter ---
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+function rateLimit(maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = `${req.ip || 'local'}:${req.path}`;
+    const now = Date.now();
+    const bucket = rateBuckets.get(key);
+    if (!bucket || bucket.resetAt <= now) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (bucket.count >= maxRequests) {
+      return res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
+    }
+    bucket.count += 1;
+    next();
+  };
+}
+
+// --- Real-Time SSE Clients (Breaking News & Live Blog Broadcasts) ---
+const sseClients = new Set<Response>();
+function broadcastEvent(event: string, payload: unknown) {
+  const data = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(data);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
+function recordAudit(actorEmail: string, action: string, entityType: string, entityId: string, summary: string) {
+  store.activityLogs.unshift({
+    id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    actorEmail,
+    action,
+    entityType,
+    entityId,
+    summary: summary.slice(0, 300),
+    createdAt: new Date().toISOString(),
+  });
+  if (store.activityLogs.length > 150) {
+    store.activityLogs.length = 150;
+  }
+}
+
+// --- Scheduled Publishing Background Worker (runs every 30s) ---
+function processScheduledArticles() {
+  const nowMs = Date.now();
+  let publishedAny = false;
+  for (const article of store.articles) {
+    if (article.status === 'scheduled' && article.scheduledAt) {
+      const schedMs = Date.parse(article.scheduledAt);
+      if (!Number.isNaN(schedMs) && schedMs <= nowMs) {
+        article.status = 'published';
+        article.publishedAt = new Date().toISOString();
+        article.updatedAt = article.publishedAt;
+        publishedAny = true;
+        recordAudit(
+          'scheduler@samacharsetu.in',
+          'SCHEDULED_PUBLISHED',
+          'article',
+          article.id,
+          `Auto-published scheduled article: ${article.titleEn}`
+        );
+      }
+    }
+  }
+  if (publishedAny) {
+    broadcastEvent('catalog_updated', { updatedAt: new Date().toISOString() });
+  }
+}
+setInterval(processScheduledArticles, 30_000).unref();
+
+function getRequestOrigin(req: Request): string {
+  if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
+    return process.env.APP_URL.replace(/\/$/, '');
+  }
+  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
+  const host = (req.headers['x-forwarded-host'] as string) || req.headers.host || `localhost:${PORT}`;
+  return `${proto}://${host}`;
+}
+
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '2mb' }));
+
+  // Security headers (iframe-safe for AI Studio preview)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  // Dynamic Redirect Middleware (301/302 for renamed article slugs)
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api/')) {
+      const rule = store.redirects.find((r) => r.fromPath === req.path);
+      if (rule) {
+        return res.redirect(rule.statusCode, rule.toPath);
+      }
+    }
+    next();
+  });
+
+  // --- Technical SEO Routes ---
+  app.get('/robots.txt', (req, res) => {
+    res.type('text/plain; charset=utf-8').send(generateRobotsTxt(getRequestOrigin(req)));
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    res
+      .type('application/xml; charset=utf-8')
+      .send(generateSitemapIndexXml(getRequestOrigin(req), store.articles, store.categories));
+  });
+
+  app.get('/sitemap-news.xml', (req, res) => {
+    res
+      .type('application/xml; charset=utf-8')
+      .send(generateNewsSitemapXml(getRequestOrigin(req), store.articles, store.settings));
+  });
+
+  app.get('/sitemap-images.xml', (req, res) => {
+    res
+      .type('application/xml; charset=utf-8')
+      .send(generateImageSitemapXml(getRequestOrigin(req), store.articles));
+  });
+
+  // --- Health & OpenAPI Documentation ---
+  app.get('/api/v1/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      service: store.settings.brandNameEn,
+      publishedArticles: store.articles.filter((a) => a.status === 'published').length,
+      categories: store.categories.length,
+      liveEvents: store.liveEvents.length,
+      uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/v1/docs', (req, res) => {
+    const origin = getRequestOrigin(req);
+    res.json({
+      openapi: '3.0.3',
+      info: {
+        title: `${store.settings.brandNameEn} News Portal REST API`,
+        version: '1.0.0',
+        description: 'Documented REST API for bilingual Hindi/English news, categories, live blogs, videos, photo stories, search, and protected CMS operations.',
+      },
+      servers: [{ url: `${origin}/api/v1` }],
+      paths: {
+        '/news': { get: { summary: 'List published news articles with pagination & filters' } },
+        '/news/latest': { get: { summary: 'Get latest published news articles' } },
+        '/news/trending': { get: { summary: 'Get trending & most-read news articles' } },
+        '/news/featured': { get: { summary: 'Get featured lead stories' } },
+        '/news/{slug}': { get: { summary: 'Get single article detail by slug, related articles, and approved comments' } },
+        '/categories': { get: { summary: 'List all categories and regional state desks' } },
+        '/categories/{slug}/news': { get: { summary: 'List news articles inside a category or state' } },
+        '/breaking': { get: { summary: 'Get active non-expired priority breaking news' } },
+        '/live': { get: { summary: 'List live coverage events' } },
+        '/live/{slug}': { get: { summary: 'Get single live blog with timestamped updates' } },
+        '/videos': { get: { summary: 'List video news reports and short vertical reels' } },
+        '/videos/{slug}': { get: { summary: 'Get video detail and related videos' } },
+        '/photos': { get: { summary: 'List photo galleries and full-screen visual stories' } },
+        '/search': { get: { summary: 'Full-text bilingual search across articles, videos, and galleries' } },
+        '/events/stream': { get: { summary: 'Server-Sent Events stream for real-time breaking & live blog updates' } },
+        '/admin/articles': { post: { summary: 'Create a new article (Bearer auth required)' } },
+      },
+    });
+  });
+
+  // --- SSE Real-Time Stream ---
+  app.get('/api/v1/events/stream', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+    res.write(`event: connected\ndata: ${JSON.stringify({ status: 'live', time: new Date().toISOString() })}\n\n`);
+    sseClients.add(res);
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(': heartbeat\n\n');
+      } catch {
+        clearInterval(keepAlive);
+      }
+    }, 25000);
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      sseClients.delete(res);
+    });
+  });
+
+  // --- Public Bootstrap & Content APIs ---
+  app.get('/api/v1/bootstrap', (_req, res) => {
+    processScheduledArticles();
+    const publishedArticles = store.articles
+      .filter((a) => a.status === 'published')
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+
+    res.json({
+      articles: publishedArticles,
+      categories: [...store.categories].sort((a, b) => a.order - b.order),
+      breakingNews: getActiveBreakingNews(store.breakingNews),
+      liveEvents: store.liveEvents,
+      videos: store.videos,
+      galleries: store.galleries,
+      ads: store.ads.filter((ad) => ad.active),
+      settings: store.settings,
+      trendingSearches: TRENDING_SEARCH_KEYWORDS,
+    });
+  });
+
+  app.get('/api/v1/news', (req, res) => {
+    processScheduledArticles();
+    const page = Math.max(1, Number(req.query.page || 1));
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit || 12)));
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    let items = store.articles.filter((a) => a.status === 'published');
+    if (category) {
+      items = items.filter((a) => a.categorySlug === category || a.subcategorySlug === category);
+    }
+    items.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    const total = items.length;
+    const data = items.slice((page - 1) * limit, page * limit);
+    res.json({ data, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+  });
+
+  app.get('/api/v1/news/latest', (_req, res) => {
+    const data = store.articles
+      .filter((a) => a.status === 'published')
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      .slice(0, 10);
+    res.json({ data });
+  });
+
+  app.get('/api/v1/news/trending', (_req, res) => {
+    const data = store.articles
+      .filter((a) => a.status === 'published')
+      .sort((a, b) => b.views - a.views)
+      .slice(0, 8);
+    res.json({ data });
+  });
+
+  app.get('/api/v1/news/featured', (_req, res) => {
+    const data = store.articles
+      .filter((a) => a.status === 'published' && a.isFeatured)
+      .sort((a, b) => a.homepagePriority - b.homepagePriority);
+    res.json({ data });
+  });
+
+  app.get('/api/v1/news/:slug', (req, res) => {
+    const article = store.articles.find(
+      (a) => a.slug === req.params.slug && a.status === 'published'
+    );
+    if (!article) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+    article.views += 1;
+    store.pageViews += 1;
+    const related = store.articles
+      .filter(
+        (a) =>
+          a.status === 'published' &&
+          a.id !== article.id &&
+          (a.categorySlug === article.categorySlug ||
+            a.tags.some((t) => article.tags.includes(t)))
+      )
+      .slice(0, 4);
+    const comments = store.comments.filter(
+      (c) => c.articleId === article.id && c.status === 'approved'
+    );
+    res.json({ data: article, related, comments });
+  });
+
+  app.get('/api/v1/categories', (_req, res) => {
+    res.json({ data: [...store.categories].sort((a, b) => a.order - b.order) });
+  });
+
+  app.get('/api/v1/categories/:slug/news', (req, res) => {
+    const category = store.categories.find((c) => c.slug === req.params.slug);
+    if (!category) return res.status(404).json({ error: 'Category not found' });
+    const data = store.articles
+      .filter(
+        (a) =>
+          a.status === 'published' &&
+          (a.categorySlug === category.slug || a.subcategorySlug === category.slug)
+      )
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    res.json({ category, data });
+  });
+
+  app.get('/api/v1/breaking', (_req, res) => {
+    res.json({ data: getActiveBreakingNews(store.breakingNews) });
+  });
+
+  app.get('/api/v1/live', (_req, res) => {
+    res.json({ data: store.liveEvents });
+  });
+
+  app.get('/api/v1/live/:slug', (req, res) => {
+    const event = store.liveEvents.find((e) => e.slug === req.params.slug);
+    if (!event) return res.status(404).json({ error: 'Live coverage event not found' });
+    res.json({ data: event });
+  });
+
+  app.get('/api/v1/videos', (req, res) => {
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    const list = category
+      ? store.videos.filter((v) => v.categorySlug === category)
+      : store.videos;
+    res.json({ data: list });
+  });
+
+  app.get('/api/v1/videos/:slug', (req, res) => {
+    const video = store.videos.find((v) => v.slug === req.params.slug);
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+    video.views += 1;
+    const related = store.videos.filter((v) => v.id !== video.id).slice(0, 4);
+    res.json({ data: video, related });
+  });
+
+  app.get('/api/v1/photos', (_req, res) => {
+    res.json({ data: store.galleries });
+  });
+
+  app.get('/api/v1/photos/:slug', (req, res) => {
+    const gallery = store.galleries.find((g) => g.slug === req.params.slug);
+    if (!gallery) return res.status(404).json({ error: 'Photo story not found' });
+    res.json({ data: gallery });
+  });
+
+  app.get('/api/v1/search', rateLimit(80, 60_000), (req, res) => {
+    const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
+    const categorySlug = typeof req.query.category === 'string' ? req.query.category : 'all';
+    const language = (typeof req.query.lang === 'string' ? req.query.lang : 'all') as 'all' | 'en' | 'hi';
+    const dateRange = (typeof req.query.date === 'string' ? req.query.date : 'all') as 'all' | '24h' | '7d' | '30d';
+
+    if (query.trim().length >= 2) {
+      const normalized = query.trim();
+      store.searchQueries.set(normalized, (store.searchQueries.get(normalized) || 0) + 1);
+    }
+
+    const articles = searchArticles(store.articles, { query, categorySlug, language, dateRange });
+    const qLower = query.trim().toLowerCase();
+    const videos = qLower
+      ? store.videos.filter((v) =>
+          `${v.titleEn} ${v.titleHi} ${v.descriptionEn} ${v.categorySlug}`.toLowerCase().includes(qLower)
+        )
+      : store.videos.slice(0, 3);
+    const galleries = qLower
+      ? store.galleries.filter((g) =>
+          `${g.titleEn} ${g.titleHi} ${g.descriptionEn}`.toLowerCase().includes(qLower)
+        )
+      : store.galleries.slice(0, 2);
+
+    res.json({
+      query,
+      articles,
+      videos,
+      galleries,
+      trendingSearches: TRENDING_SEARCH_KEYWORDS,
+    });
+  });
+
+  // --- Comments Community API ---
+  app.get('/api/v1/comments', (req, res) => {
+    const articleId = typeof req.query.articleId === 'string' ? req.query.articleId : '';
+    const list = store.comments.filter(
+      (c) => (!articleId || c.articleId === articleId) && c.status === 'approved'
+    );
+    res.json({ data: list });
+  });
+
+  app.post('/api/v1/comments', rateLimit(20, 60_000), (req, res) => {
+    const { articleId, userName, content, userId } = req.body || {};
+    if (typeof articleId !== 'string' || typeof content !== 'string') {
+      return res.status(400).json({ error: 'articleId and content are required.' });
+    }
+    const article = store.articles.find((a) => a.id === articleId);
+    if (!article || !article.commentsEnabled) {
+      return res.status(403).json({ error: 'Comments are closed on this article.' });
+    }
+    const moderation = moderateCommentContent(content);
+    if (!moderation.allowed) {
+      return res.status(400).json({ error: moderation.reason || 'Comment blocked by moderation filter.' });
+    }
+    const cleanName = typeof userName === 'string' && userName.trim().length >= 2
+      ? userName.trim().slice(0, 80)
+      : 'Verified Reader';
+    const item: CommentItem = {
+      id: `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      articleId: article.id,
+      articleSlug: article.slug,
+      userId: typeof userId === 'string' && userId ? userId.slice(0, 120) : `guest-${Date.now()}`,
+      userName: cleanName,
+      content: content.trim(),
+      status: moderation.autoStatus,
+      likes: 0,
+      dislikes: 0,
+      reportCount: 0,
+      replies: [],
+      createdAt: new Date().toISOString(),
+    };
+    store.comments.unshift(item);
+    res.status(201).json({
+      data: item,
+      message:
+        item.status === 'pending'
+          ? 'Your comment has been queued for editorial review.'
+          : 'Comment posted.',
+    });
+  });
+
+  app.post('/api/v1/comments/:id/react', rateLimit(40, 60_000), (req, res) => {
+    const comment = store.comments.find((c) => c.id === req.params.id);
+    if (!comment) return res.status(404).json({ error: 'Comment not found' });
+    const action = req.body?.action;
+    if (action === 'like') comment.likes += 1;
+    else if (action === 'dislike') comment.dislikes += 1;
+    else if (action === 'report') {
+      comment.reportCount += 1;
+      if (comment.reportCount >= 2) comment.status = 'reported';
+    } else {
+      return res.status(400).json({ error: 'Invalid reaction action.' });
+    }
+    res.json({ data: comment });
+  });
+
+  app.post('/api/v1/comments/:id/reply', rateLimit(20, 60_000), (req, res) => {
+    const comment = store.comments.find((c) => c.id === req.params.id);
+    if (!comment) return res.status(404).json({ error: 'Comment not found' });
+    const { userName, content, userId } = req.body || {};
+    if (typeof content !== 'string') return res.status(400).json({ error: 'Reply content required.' });
+    const moderation = moderateCommentContent(content);
+    if (!moderation.allowed) return res.status(400).json({ error: moderation.reason });
+    const reply = {
+      id: `rep-${Date.now()}`,
+      userId: typeof userId === 'string' && userId ? userId : `guest-${Date.now()}`,
+      userName: typeof userName === 'string' && userName.trim() ? userName.trim().slice(0, 80) : 'Reader',
+      content: content.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    comment.replies.push(reply);
+    res.status(201).json({ data: comment });
+  });
+
+  // --- Ads Tracking ---
+  app.get('/api/v1/ads', (_req, res) => {
+    res.json({ data: store.ads.filter((a) => a.active) });
+  });
+
+  app.post('/api/v1/ads/:id/track', (req, res) => {
+    const ad = store.ads.find((a) => a.id === req.params.id);
+    if (!ad) return res.status(404).json({ error: 'Ad slot not found' });
+    if (req.body?.type === 'click') ad.clicks += 1;
+    else ad.impressions += 1;
+    res.json({ data: ad });
+  });
+
+  app.get('/api/v1/settings', (_req, res) => {
+    res.json({ data: store.settings });
+  });
+
+  // --- Editorial Auth Endpoints (scrypt + First-Run Claim + Bearer Sessions) ---
+  app.get('/api/v1/auth/admin-status', (req, res) => {
+    const envConfigured = Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length >= 4);
+    const session = getSessionFromHeader(req);
+    res.json({
+      configured: envConfigured || Boolean(claimedAdminHash),
+      envLocked: envConfigured,
+      authenticated: Boolean(session),
+      user: session ? { email: session.email, role: session.role } : null,
+    });
+  });
+
+  app.post('/api/v1/auth/claim-admin', rateLimit(10, 60_000), (req, res) => {
+    const envConfigured = Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length >= 4);
+    if (envConfigured || claimedAdminHash) {
+      return res.status(409).json({ error: 'Editorial admin passcode is already configured. Please sign in.' });
+    }
+    const { passcode, email } = req.body || {};
+    if (typeof passcode !== 'string' || passcode.trim().length < 8) {
+      return res.status(400).json({ error: 'Choose an editorial passcode of at least 8 characters.' });
+    }
+    const adminEmail =
+      typeof email === 'string' && email.includes('@')
+        ? email.trim().slice(0, 120)
+        : 'editor@samacharsetu.in';
+    const hashed = hashPasscode(passcode.trim());
+    claimedAdminHash = { ...hashed, claimedBy: adminEmail };
+    const token = issueSessionToken(adminEmail, 'Admin');
+    recordAudit(adminEmail, 'ADMIN_CLAIMED', 'auth', 'admin', 'Initialized first-run editorial CMS passcode');
+    res.status(201).json({ token, user: { email: adminEmail, role: 'Admin' } });
+  });
+
+  app.post('/api/v1/auth/login', rateLimit(15, 60_000), (req, res) => {
+    const { passcode, email } = req.body || {};
+    if (typeof passcode !== 'string' || !passcode.trim()) {
+      return res.status(400).json({ error: 'Editorial passcode is required.' });
+    }
+    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+    let valid = false;
+    let resolvedEmail = typeof email === 'string' && email.includes('@') ? email.trim() : 'editor@samacharsetu.in';
+
+    if (envPasscode && envPasscode.length >= 4) {
+      valid = verifyEnvPasscode(passcode.trim(), envPasscode);
+    } else if (claimedAdminHash) {
+      valid = verifyPasscode(passcode.trim(), claimedAdminHash);
+      resolvedEmail = claimedAdminHash.claimedBy;
+    } else {
+      return res.status(400).json({ error: 'No editorial passcode configured yet. Complete first-run setup.' });
+    }
+
+    if (!valid) {
+      return res.status(401).json({ error: 'Invalid editorial passcode.' });
+    }
+    const token = issueSessionToken(resolvedEmail, 'Admin');
+    recordAudit(resolvedEmail, 'ADMIN_LOGIN', 'auth', 'admin', 'Signed in to CMS Admin Dashboard');
+    res.json({ token, user: { email: resolvedEmail, role: 'Admin' } });
+  });
+
+  app.post('/api/v1/auth/logout', (req, res) => {
+    const session = getSessionFromHeader(req);
+    if (session) activeSessions.delete(session.token);
+    res.json({ ok: true });
+  });
+
+  // --- Protected CMS Admin APIs ---
+  app.get('/api/v1/admin/overview', requireAdminAuth, (_req, res) => {
+    processScheduledArticles();
+    const published = store.articles.filter((a) => a.status === 'published');
+    const drafts = store.articles.filter((a) => a.status === 'draft' || a.status === 'in_review');
+    const scheduled = store.articles.filter((a) => a.status === 'scheduled');
+    const totalArticleViews = store.articles.reduce((sum, a) => sum + a.views, 0);
+    const totalVideoViews = store.videos.reduce((sum, v) => sum + v.views, 0);
+
+    const categoryStats = store.categories
+      .map((cat) => {
+        const catArticles = store.articles.filter((a) => a.categorySlug === cat.slug);
+        return {
+          name: cat.nameEn,
+          slug: cat.slug,
+          articles: catArticles.length,
+          views: catArticles.reduce((s, a) => s + a.views, 0),
+        };
+      })
+      .filter((c) => c.articles > 0)
+      .sort((a, b) => b.views - a.views)
+      .slice(0, 8);
+
+    const topSearches = Array.from(store.searchQueries.entries())
+      .map(([term, count]) => ({ term, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    res.json({
+      stats: {
+        totalArticles: store.articles.length,
+        publishedArticles: published.length,
+        draftArticles: drafts.length,
+        scheduledArticles: scheduled.length,
+        totalViews: totalArticleViews + store.pageViews,
+        totalVideoViews,
+        pendingComments: store.comments.filter((c) => c.status === 'pending' || c.status === 'reported').length,
+        activeBreaking: getActiveBreakingNews(store.breakingNews).length,
+      },
+      categoryStats,
+      topSearches,
+      articles: store.articles,
+      categories: [...store.categories].sort((a, b) => a.order - b.order),
+      breakingNews: store.breakingNews,
+      liveEvents: store.liveEvents,
+      videos: store.videos,
+      galleries: store.galleries,
+      comments: store.comments,
+      ads: store.ads,
+      media: store.media,
+      redirects: store.redirects,
+      settings: store.settings,
+      activityLogs: store.activityLogs,
+      roles: DEFAULT_ROLES,
+    });
+  });
+
+  app.post('/api/v1/admin/articles', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const body = req.body || {};
+    if (typeof body.titleEn !== 'string' || body.titleEn.trim().length < 4) {
+      return res.status(400).json({ error: 'English headline must be at least 4 characters.' });
+    }
+    const now = new Date().toISOString();
+    const rawSlug = typeof body.slug === 'string' && body.slug.trim() ? generateSlug(body.slug) : generateSlug(body.titleEn);
+    const uniqueSlug = store.articles.some((a) => a.slug === rawSlug)
+      ? `${rawSlug}-${Date.now().toString().slice(-4)}`
+      : rawSlug;
+    const status: ArticleStatus = ['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived'].includes(body.status)
+      ? body.status
+      : 'draft';
+
+    const newArticle: Article = {
+      id: `art-${Date.now()}`,
+      slug: uniqueSlug,
+      titleEn: body.titleEn.trim().slice(0, 240),
+      titleHi: (typeof body.titleHi === 'string' && body.titleHi.trim() ? body.titleHi : body.titleEn).trim().slice(0, 240),
+      summaryEn: String(body.summaryEn || '').trim().slice(0, 600),
+      summaryHi: String(body.summaryHi || body.summaryEn || '').trim().slice(0, 600),
+      bodyEn: String(body.bodyEn || '').trim().slice(0, 35000),
+      bodyHi: String(body.bodyHi || body.bodyEn || '').trim().slice(0, 35000),
+      categorySlug: typeof body.categorySlug === 'string' && body.categorySlug ? body.categorySlug : 'india-news',
+      subcategorySlug: typeof body.subcategorySlug === 'string' ? body.subcategorySlug : undefined,
+      tags: Array.isArray(body.tags)
+        ? body.tags.map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 10)
+        : [],
+      authorId: 'author-cms',
+      authorName: String(body.authorName || 'Samachar Setu Bureau').trim().slice(0, 100),
+      authorRole: String(body.authorRole || 'Editorial Desk').trim().slice(0, 100),
+      featuredImage: sanitizeSafeUrl(body.featuredImage) !== '#' ? sanitizeSafeUrl(body.featuredImage) : store.media[0]?.url || '',
+      imageAlt: String(body.imageAlt || body.titleEn).trim().slice(0, 240),
+      imageCaption: String(body.imageCaption || '').trim().slice(0, 300),
+      imageCredit: String(body.imageCredit || 'Samachar Setu Bureau').trim().slice(0, 140),
+      status,
+      language: ['both', 'hi', 'en'].includes(body.language) ? body.language : 'both',
+      isBreaking: Boolean(body.isBreaking),
+      isFeatured: Boolean(body.isFeatured),
+      isTrending: Boolean(body.isTrending),
+      isEditorsPick: Boolean(body.isEditorsPick),
+      isSponsored: Boolean(body.isSponsored),
+      commentsEnabled: body.commentsEnabled !== false,
+      homepagePriority: Number(body.homepagePriority || 10),
+      views: 0,
+      readTimeMinutes: estimateReadingTime(String(body.bodyEn || body.summaryEn || '')),
+      seoTitle: String(body.seoTitle || body.titleEn).trim().slice(0, 160),
+      seoDescription: String(body.seoDescription || body.summaryEn || '').trim().slice(0, 320),
+      focusKeyword: String(body.focusKeyword || '').trim().slice(0, 100),
+      publishedAt: status === 'published' ? now : String(body.scheduledAt || now),
+      scheduledAt: status === 'scheduled' ? String(body.scheduledAt || now) : undefined,
+      createdAt: now,
+      updatedAt: now,
+      revisions: [],
+    };
+
+    store.articles.unshift(newArticle);
+    recordAudit(actor, 'ARTICLE_CREATED', 'article', newArticle.id, `Created (${status}): ${newArticle.titleEn}`);
+    if (status === 'published') {
+      broadcastEvent('catalog_updated', { articleId: newArticle.id, slug: newArticle.slug });
+    }
+    res.status(201).json({ data: newArticle });
+  });
+
+  app.put('/api/v1/admin/articles/:id', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const article = store.articles.find((a) => a.id === req.params.id);
+    if (!article) return res.status(404).json({ error: 'Article not found' });
+
+    const body = req.body || {};
+    const now = new Date().toISOString();
+
+    // Save previous revision before modifying
+    article.revisions = article.revisions || [];
+    article.revisions.unshift({
+      id: `rev-${Date.now()}`,
+      titleEn: article.titleEn,
+      titleHi: article.titleHi,
+      summaryEn: article.summaryEn,
+      summaryHi: article.summaryHi,
+      bodyEn: article.bodyEn,
+      bodyHi: article.bodyHi,
+      editedBy: actor,
+      editedAt: now,
+      note: 'Auto-saved before edit',
+    });
+    if (article.revisions.length > 10) article.revisions.length = 10;
+
+    // Auto-create 301 redirect if published article slug changed
+    if (typeof body.slug === 'string' && body.slug.trim()) {
+      const nextSlug = generateSlug(body.slug);
+      if (nextSlug !== article.slug && article.status === 'published') {
+        store.redirects.unshift({
+          id: `red-${Date.now()}`,
+          fromPath: `/news/${article.categorySlug}/${article.slug}`,
+          toPath: `/news/${body.categorySlug || article.categorySlug}/${nextSlug}`,
+          statusCode: 301,
+          createdAt: now,
+        });
+      }
+      article.slug = nextSlug;
+    }
+
+    if (typeof body.titleEn === 'string' && body.titleEn.trim()) article.titleEn = body.titleEn.trim().slice(0, 240);
+    if (typeof body.titleHi === 'string' && body.titleHi.trim()) article.titleHi = body.titleHi.trim().slice(0, 240);
+    if (typeof body.summaryEn === 'string') article.summaryEn = body.summaryEn.trim().slice(0, 600);
+    if (typeof body.summaryHi === 'string') article.summaryHi = body.summaryHi.trim().slice(0, 600);
+    if (typeof body.bodyEn === 'string') {
+      article.bodyEn = body.bodyEn.trim().slice(0, 35000);
+      article.readTimeMinutes = estimateReadingTime(article.bodyEn);
+    }
+    if (typeof body.bodyHi === 'string') article.bodyHi = body.bodyHi.trim().slice(0, 35000);
+    if (typeof body.categorySlug === 'string' && body.categorySlug) article.categorySlug = body.categorySlug;
+    if (Array.isArray(body.tags)) {
+      article.tags = body.tags.map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 10);
+    }
+    if (typeof body.authorName === 'string' && body.authorName.trim()) article.authorName = body.authorName.trim().slice(0, 100);
+    if (typeof body.featuredImage === 'string' && sanitizeSafeUrl(body.featuredImage) !== '#') {
+      article.featuredImage = sanitizeSafeUrl(body.featuredImage);
+    }
+    if (typeof body.imageCaption === 'string') article.imageCaption = body.imageCaption.slice(0, 300);
+    if (typeof body.imageCredit === 'string') article.imageCredit = body.imageCredit.slice(0, 140);
+    if (['draft', 'in_review', 'approved', 'scheduled', 'published', 'archived'].includes(body.status)) {
+      article.status = body.status;
+      if (body.status === 'published' && !article.publishedAt) article.publishedAt = now;
+    }
+    if (typeof body.scheduledAt === 'string') article.scheduledAt = body.scheduledAt;
+    if (typeof body.isBreaking === 'boolean') article.isBreaking = body.isBreaking;
+    if (typeof body.isFeatured === 'boolean') article.isFeatured = body.isFeatured;
+    if (typeof body.isTrending === 'boolean') article.isTrending = body.isTrending;
+    if (typeof body.isEditorsPick === 'boolean') article.isEditorsPick = body.isEditorsPick;
+    if (typeof body.isSponsored === 'boolean') article.isSponsored = body.isSponsored;
+    if (typeof body.commentsEnabled === 'boolean') article.commentsEnabled = body.commentsEnabled;
+    if (typeof body.seoTitle === 'string') article.seoTitle = body.seoTitle.slice(0, 160);
+    if (typeof body.seoDescription === 'string') article.seoDescription = body.seoDescription.slice(0, 320);
+    if (typeof body.focusKeyword === 'string') article.focusKeyword = body.focusKeyword.slice(0, 100);
+    article.updatedAt = now;
+
+    recordAudit(actor, 'ARTICLE_UPDATED', 'article', article.id, `Updated (${article.status}): ${article.titleEn}`);
+    broadcastEvent('catalog_updated', { articleId: article.id });
+    res.json({ data: article });
+  });
+
+  app.post('/api/v1/admin/articles/:id/duplicate', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const source = store.articles.find((a) => a.id === req.params.id);
+    if (!source) return res.status(404).json({ error: 'Article not found' });
+    const now = new Date().toISOString();
+    const copy: Article = {
+      ...structuredClone(source),
+      id: `art-${Date.now()}`,
+      slug: `${source.slug}-copy-${Date.now().toString().slice(-4)}`,
+      titleEn: `${source.titleEn} (Copy)`,
+      status: 'draft',
+      views: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.articles.unshift(copy);
+    recordAudit(actor, 'ARTICLE_DUPLICATED', 'article', copy.id, `Duplicated ${source.titleEn}`);
+    res.status(201).json({ data: copy });
+  });
+
+  app.delete('/api/v1/admin/articles/:id', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const idx = store.articles.findIndex((a) => a.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Article not found' });
+    const [removed] = store.articles.splice(idx, 1);
+    recordAudit(actor, 'ARTICLE_DELETED', 'article', removed.id, `Deleted: ${removed.titleEn}`);
+    res.json({ ok: true });
+  });
+
+  // Categories CRUD
+  app.post('/api/v1/admin/categories', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const { nameEn, nameHi, descriptionEn, descriptionHi, isRegional, parentSlug } = req.body || {};
+    if (typeof nameEn !== 'string' || nameEn.trim().length < 2) {
+      return res.status(400).json({ error: 'Category English name is required.' });
+    }
+    const slug = generateSlug(nameEn);
+    if (store.categories.some((c) => c.slug === slug)) {
+      return res.status(409).json({ error: 'Category slug already exists.' });
+    }
+    const category: Category = {
+      id: `cat-${Date.now()}`,
+      slug,
+      nameEn: nameEn.trim().slice(0, 80),
+      nameHi: (typeof nameHi === 'string' && nameHi.trim() ? nameHi : nameEn).trim().slice(0, 80),
+      parentSlug: typeof parentSlug === 'string' && parentSlug ? parentSlug : undefined,
+      descriptionEn: String(descriptionEn || '').slice(0, 320),
+      descriptionHi: String(descriptionHi || '').slice(0, 320),
+      isRegional: Boolean(isRegional),
+      commentsEnabled: true,
+      order: store.categories.length + 1,
+    };
+    store.categories.push(category);
+    recordAudit(actor, 'CATEGORY_CREATED', 'category', category.id, `Created category: ${category.nameEn}`);
+    res.status(201).json({ data: category });
+  });
+
+  app.delete('/api/v1/admin/categories/:id', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const idx = store.categories.findIndex((c) => c.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Category not found' });
+    const [removed] = store.categories.splice(idx, 1);
+    recordAudit(actor, 'CATEGORY_DELETED', 'category', removed.id, `Deleted category: ${removed.nameEn}`);
+    res.json({ ok: true });
+  });
+
+  // Breaking News CRUD + SSE Broadcast
+  app.post('/api/v1/admin/breaking', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const { headlineEn, headlineHi, articleSlug, categorySlug, priority, expiresInHours } = req.body || {};
+    if (typeof headlineEn !== 'string' || headlineEn.trim().length < 4) {
+      return res.status(400).json({ error: 'Breaking headline is required.' });
+    }
+    const hours = Math.min(168, Math.max(1, Number(expiresInHours || 24)));
+    const item: BreakingNewsItem = {
+      id: `brk-${Date.now()}`,
+      headlineEn: headlineEn.trim().slice(0, 220),
+      headlineHi: (typeof headlineHi === 'string' && headlineHi.trim() ? headlineHi : headlineEn).trim().slice(0, 220),
+      articleSlug: typeof articleSlug === 'string' && articleSlug ? articleSlug : undefined,
+      categorySlug: typeof categorySlug === 'string' && categorySlug ? categorySlug : 'india-news',
+      priority: Math.min(100, Math.max(1, Number(priority || 1))),
+      active: true,
+      expiresAt: new Date(Date.now() + hours * 3600_000).toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    store.breakingNews.unshift(item);
+    recordAudit(actor, 'BREAKING_CREATED', 'breaking_news', item.id, `Added breaking alert: ${item.headlineEn}`);
+    broadcastEvent('breaking_news', getActiveBreakingNews(store.breakingNews));
+    res.status(201).json({ data: item });
+  });
+
+  app.put('/api/v1/admin/breaking/:id', requireAdminAuth, (req, res) => {
+    const item = store.breakingNews.find((b) => b.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Breaking item not found' });
+    if (typeof req.body?.active === 'boolean') item.active = req.body.active;
+    if (typeof req.body?.priority === 'number') item.priority = req.body.priority;
+    broadcastEvent('breaking_news', getActiveBreakingNews(store.breakingNews));
+    res.json({ data: item });
+  });
+
+  app.delete('/api/v1/admin/breaking/:id', requireAdminAuth, (req, res) => {
+    const idx = store.breakingNews.findIndex((b) => b.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Breaking item not found' });
+    store.breakingNews.splice(idx, 1);
+    broadcastEvent('breaking_news', getActiveBreakingNews(store.breakingNews));
+    res.json({ ok: true });
+  });
+
+  // Live Blog CRUD + SSE Broadcast
+  app.post('/api/v1/admin/live', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const { titleEn, titleHi, summaryEn, summaryHi, categorySlug, featuredImage } = req.body || {};
+    if (typeof titleEn !== 'string' || titleEn.trim().length < 4) {
+      return res.status(400).json({ error: 'Live event title is required.' });
+    }
+    const now = new Date().toISOString();
+    const event: LiveEvent = {
+      id: `live-${Date.now()}`,
+      slug: generateSlug(titleEn, String(Date.now()).slice(-4)),
+      titleEn: titleEn.trim().slice(0, 220),
+      titleHi: (typeof titleHi === 'string' && titleHi.trim() ? titleHi : titleEn).trim().slice(0, 220),
+      summaryEn: String(summaryEn || '').slice(0, 500),
+      summaryHi: String(summaryHi || summaryEn || '').slice(0, 500),
+      status: 'live',
+      categorySlug: typeof categorySlug === 'string' && categorySlug ? categorySlug : 'india-news',
+      featuredImage: sanitizeSafeUrl(featuredImage) !== '#' ? sanitizeSafeUrl(featuredImage) : store.media[0]?.url || '',
+      startedAt: now,
+      updatedAt: now,
+      updates: [],
+    };
+    store.liveEvents.unshift(event);
+    recordAudit(actor, 'LIVE_EVENT_CREATED', 'live_event', event.id, `Started live coverage: ${event.titleEn}`);
+    broadcastEvent('live_update', { eventId: event.id, slug: event.slug });
+    res.status(201).json({ data: event });
+  });
+
+  app.put('/api/v1/admin/live/:id', requireAdminAuth, (req, res) => {
+    const event = store.liveEvents.find((e) => e.id === req.params.id);
+    if (!event) return res.status(404).json({ error: 'Live event not found' });
+    if (req.body?.status === 'live' || req.body?.status === 'completed') {
+      event.status = req.body.status;
+      event.updatedAt = new Date().toISOString();
+    }
+    broadcastEvent('live_update', { eventId: event.id, slug: event.slug, status: event.status });
+    res.json({ data: event });
+  });
+
+  app.post('/api/v1/admin/live/:id/updates', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const event = store.liveEvents.find((e) => e.id === req.params.id);
+    if (!event) return res.status(404).json({ error: 'Live event not found' });
+    const { headlineEn, headlineHi, bodyEn, bodyHi, isKeyUpdate, authorName } = req.body || {};
+    if (typeof headlineEn !== 'string' || headlineEn.trim().length < 3) {
+      return res.status(400).json({ error: 'Live update headline is required.' });
+    }
+    const now = new Date().toISOString();
+    const update: LiveUpdate = {
+      id: `upd-${Date.now()}`,
+      eventId: event.id,
+      headlineEn: headlineEn.trim().slice(0, 220),
+      headlineHi: (typeof headlineHi === 'string' && headlineHi.trim() ? headlineHi : headlineEn).trim().slice(0, 220),
+      bodyEn: String(bodyEn || '').trim().slice(0, 4000),
+      bodyHi: String(bodyHi || bodyEn || '').trim().slice(0, 4000),
+      isKeyUpdate: Boolean(isKeyUpdate),
+      authorName: String(authorName || 'Live Desk').slice(0, 100),
+      createdAt: now,
+    };
+    event.updates.unshift(update);
+    event.updatedAt = now;
+    recordAudit(actor, 'LIVE_UPDATE_ADDED', 'live_event', event.id, `Added live update: ${update.headlineEn}`);
+    broadcastEvent('live_update', { eventId: event.id, slug: event.slug, update });
+    res.status(201).json({ data: update });
+  });
+
+  // Comments Moderation
+  app.patch('/api/v1/admin/comments/:id', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const comment = store.comments.find((c) => c.id === req.params.id);
+    if (!comment) return res.status(404).json({ error: 'Comment not found' });
+    if (['approved', 'pending', 'rejected', 'reported'].includes(req.body?.status)) {
+      comment.status = req.body.status;
+      recordAudit(actor, 'COMMENT_MODERATED', 'comment', comment.id, `Set comment status to ${comment.status}`);
+    }
+    res.json({ data: comment });
+  });
+
+  app.delete('/api/v1/admin/comments/:id', requireAdminAuth, (req, res) => {
+    const idx = store.comments.findIndex((c) => c.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Comment not found' });
+    store.comments.splice(idx, 1);
+    res.json({ ok: true });
+  });
+
+  // Videos & Galleries
+  app.post('/api/v1/admin/videos', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const { titleEn, titleHi, descriptionEn, categorySlug, youtubeId, durationSeconds, isShort, thumbnailUrl } = req.body || {};
+    if (typeof titleEn !== 'string' || titleEn.trim().length < 3) {
+      return res.status(400).json({ error: 'Video title is required.' });
+    }
+    const video: VideoItem = {
+      id: `vid-${Date.now()}`,
+      slug: generateSlug(titleEn, String(Date.now()).slice(-4)),
+      titleEn: titleEn.trim().slice(0, 220),
+      titleHi: (typeof titleHi === 'string' && titleHi.trim() ? titleHi : titleEn).trim().slice(0, 220),
+      descriptionEn: String(descriptionEn || '').slice(0, 1000),
+      descriptionHi: String(descriptionEn || '').slice(0, 1000),
+      categorySlug: typeof categorySlug === 'string' && categorySlug ? categorySlug : 'video-news',
+      playlist: isShort ? 'News Reels' : 'Ground Reports',
+      thumbnailUrl: sanitizeSafeUrl(thumbnailUrl) !== '#' ? sanitizeSafeUrl(thumbnailUrl) : store.media[0]?.url || '',
+      youtubeId: typeof youtubeId === 'string' ? youtubeId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) : 'jfKfPfyJRdk',
+      durationSeconds: Math.max(10, Number(durationSeconds || 180)),
+      isShort: Boolean(isShort),
+      views: 0,
+      publishedAt: new Date().toISOString(),
+    };
+    store.videos.unshift(video);
+    recordAudit(actor, 'VIDEO_CREATED', 'video', video.id, `Added video: ${video.titleEn}`);
+    res.status(201).json({ data: video });
+  });
+
+  app.delete('/api/v1/admin/videos/:id', requireAdminAuth, (req, res) => {
+    const idx = store.videos.findIndex((v) => v.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Video not found' });
+    store.videos.splice(idx, 1);
+    res.json({ ok: true });
+  });
+
+  // Advertisements CRUD
+  app.post('/api/v1/admin/ads', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const body = req.body || {};
+    if (typeof body.name !== 'string' || body.name.trim().length < 2) {
+      return res.status(400).json({ error: 'Ad unit name is required.' });
+    }
+    const ad: Advertisement = {
+      id: `ad-${Date.now()}`,
+      name: body.name.trim().slice(0, 120),
+      placement: ['header', 'sidebar', 'in_article', 'homepage', 'video', 'footer', 'mobile_sticky'].includes(body.placement)
+        ? body.placement
+        : 'sidebar',
+      provider: ['adsense', 'gam', 'direct'].includes(body.provider) ? body.provider : 'direct',
+      headlineEn: String(body.headlineEn || body.name).slice(0, 180),
+      headlineHi: String(body.headlineHi || body.headlineEn || body.name).slice(0, 180),
+      bodyEn: String(body.bodyEn || '').slice(0, 300),
+      bodyHi: String(body.bodyHi || body.bodyEn || '').slice(0, 300),
+      ctaEn: String(body.ctaEn || 'Learn More').slice(0, 40),
+      ctaHi: String(body.ctaHi || 'जानें').slice(0, 40),
+      targetUrl: sanitizeSafeUrl(body.targetUrl),
+      slotCode: String(body.slotCode || `SLOT-${Date.now().toString().slice(-4)}`).slice(0, 40),
+      active: body.active !== false,
+      impressions: 0,
+      clicks: 0,
+    };
+    store.ads.unshift(ad);
+    recordAudit(actor, 'AD_CREATED', 'advertisement', ad.id, `Created ad placement: ${ad.name}`);
+    res.status(201).json({ data: ad });
+  });
+
+  app.put('/api/v1/admin/ads/:id', requireAdminAuth, (req, res) => {
+    const ad = store.ads.find((a) => a.id === req.params.id);
+    if (!ad) return res.status(404).json({ error: 'Ad not found' });
+    if (typeof req.body?.active === 'boolean') ad.active = req.body.active;
+    if (typeof req.body?.headlineEn === 'string') ad.headlineEn = req.body.headlineEn.slice(0, 180);
+    if (typeof req.body?.placement === 'string') ad.placement = req.body.placement;
+    res.json({ data: ad });
+  });
+
+  app.delete('/api/v1/admin/ads/:id', requireAdminAuth, (req, res) => {
+    const idx = store.ads.findIndex((a) => a.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Ad not found' });
+    store.ads.splice(idx, 1);
+    res.json({ ok: true });
+  });
+
+  // Media Library
+  app.post('/api/v1/admin/media', requireAdminAuth, (req, res) => {
+    const { title, url, folder, altEn, captionEn, credit, mimeType } = req.body || {};
+    const safeUrl = sanitizeSafeUrl(url);
+    if (safeUrl === '#') {
+      return res.status(400).json({ error: 'A valid relative or HTTPS media URL is required.' });
+    }
+    const allowedMime = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+    const resolvedMime = allowedMime.includes(mimeType) ? mimeType : 'image/jpeg';
+    const item: MediaAsset = {
+      id: `med-${Date.now()}`,
+      title: String(title || 'Newsroom Asset').slice(0, 120),
+      url: safeUrl,
+      folder: String(folder || 'general').slice(0, 40),
+      mimeType: resolvedMime,
+      altEn: String(altEn || title || 'Editorial photo').slice(0, 200),
+      altHi: String(altEn || title || 'संपादकीय तस्वीर').slice(0, 200),
+      captionEn: String(captionEn || '').slice(0, 240),
+      captionHi: String(captionEn || '').slice(0, 240),
+      credit: String(credit || 'Samachar Setu').slice(0, 100),
+      width: 1200,
+      height: 800,
+      createdAt: new Date().toISOString(),
+    };
+    store.media.unshift(item);
+    res.status(201).json({ data: item });
+  });
+
+  // Redirects CRUD
+  app.post('/api/v1/admin/redirects', requireAdminAuth, (req, res) => {
+    const { fromPath, toPath, statusCode } = req.body || {};
+    if (typeof fromPath !== 'string' || !fromPath.startsWith('/') || typeof toPath !== 'string' || !toPath.startsWith('/')) {
+      return res.status(400).json({ error: 'Both fromPath and toPath must start with /' });
+    }
+    const rule: RedirectRule = {
+      id: `red-${Date.now()}`,
+      fromPath: fromPath.trim().slice(0, 240),
+      toPath: toPath.trim().slice(0, 240),
+      statusCode: statusCode === 302 ? 302 : 301,
+      createdAt: new Date().toISOString(),
+    };
+    store.redirects.unshift(rule);
+    res.status(201).json({ data: rule });
+  });
+
+  app.delete('/api/v1/admin/redirects/:id', requireAdminAuth, (req, res) => {
+    const idx = store.redirects.findIndex((r) => r.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Redirect not found' });
+    store.redirects.splice(idx, 1);
+    res.json({ ok: true });
+  });
+
+  // Site Settings & Homepage Builder
+  app.put('/api/v1/admin/settings', requireAdminAuth, (req, res) => {
+    const actor = (req as Request & { adminSession?: { email: string } }).adminSession?.email || 'admin';
+    const body = req.body || {};
+    if (typeof body.brandNameEn === 'string' && body.brandNameEn.trim()) {
+      store.settings.brandNameEn = body.brandNameEn.trim().slice(0, 80);
+    }
+    if (typeof body.brandNameHi === 'string' && body.brandNameHi.trim()) {
+      store.settings.brandNameHi = body.brandNameHi.trim().slice(0, 80);
+    }
+    if (typeof body.taglineEn === 'string') store.settings.taglineEn = body.taglineEn.trim().slice(0, 160);
+    if (typeof body.taglineHi === 'string') store.settings.taglineHi = body.taglineHi.trim().slice(0, 160);
+    if (typeof body.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.accentColor)) {
+      store.settings.accentColor = body.accentColor;
+    }
+    if (typeof body.liveTvActive === 'boolean') store.settings.liveTvActive = body.liveTvActive;
+    if (typeof body.liveTvTitleEn === 'string') store.settings.liveTvTitleEn = body.liveTvTitleEn.slice(0, 200);
+    if (typeof body.liveTvTitleHi === 'string') store.settings.liveTvTitleHi = body.liveTvTitleHi.slice(0, 200);
+    if (typeof body.liveTvStreamUrl === 'string' && sanitizeSafeUrl(body.liveTvStreamUrl) !== '#') {
+      store.settings.liveTvStreamUrl = sanitizeSafeUrl(body.liveTvStreamUrl);
+    }
+    if (Array.isArray(body.homepageSections)) {
+      store.settings.homepageSections = body.homepageSections.slice(0, 20);
+    }
+    store.settings.updatedAt = new Date().toISOString();
+    recordAudit(actor, 'SETTINGS_UPDATED', 'settings', 'global', `Updated site settings / homepage layout`);
+    broadcastEvent('settings_updated', store.settings);
+    res.json({ data: store.settings });
+  });
+
+  // --- Vite Dev Middleware / Production Static Assets ---
+  if (!IS_PROD) {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      const indexHtml = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexHtml)) {
+        res.sendFile(indexHtml);
+      } else {
+        res.status(404).send('Build output not found.');
+      }
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Samachar Setu server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
