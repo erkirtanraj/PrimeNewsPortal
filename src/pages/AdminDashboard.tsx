@@ -35,6 +35,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { AdminAdsPanel } from '../components/AdminAdsPanel';
 import { UserAccessManager } from '../components/UserAccessManager';
 import { usePortal } from '../context/PortalContext';
 import { useDocumentSeo } from '../hooks/useDocumentSeo';
@@ -193,9 +194,6 @@ export function AdminDashboard() {
     content: '',
     status: 'approved',
   });
-
-  const [editingAdId, setEditingAdId] = useState<string | null>(null);
-  const [newAd, setNewAd] = useState({ name: '', placement: 'sidebar', provider: 'adsense', headlineEn: '', targetUrl: '/category/business-news' });
 
   const [editingMediaId, setEditingMediaId] = useState<string | null>(null);
   const [newMedia, setNewMedia] = useState({ title: '', url: '', folder: 'general', credit: 'Samachar Setu' });
@@ -2099,138 +2097,15 @@ export function AdminDashboard() {
 
               {/* 9. ADVERTISEMENTS */}
               {activeTab === 'ads' && (
-                <div className="space-y-6">
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      const url = editingAdId ? `/api/v1/admin/ads/${editingAdId}` : '/api/v1/admin/ads';
-                      const res = await fetch(url, {
-                        method: editingAdId ? 'PUT' : 'POST',
-                        headers: authHeaders(),
-                        body: JSON.stringify(newAd),
-                      });
-                      if (res.ok) {
-                        setEditingAdId(null);
-                        setNewAd({ name: '', placement: 'sidebar', provider: 'adsense', headlineEn: '', targetUrl: '/category/business-news' });
-                        showToast(editingAdId ? 'Ad placement updated.' : 'Ad unit created.');
-                        await Promise.all([loadOverview(), refreshCatalog()]);
-                      }
-                    }}
-                    className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-5 space-y-3 text-xs"
-                  >
-                    <div className="flex items-center justify-between">
-                      <h2 className="font-bold text-sm">
-                        {editingAdId ? 'Edit Advertisement Placement' : 'Create Advertisement Placement'}
-                      </h2>
-                      {editingAdId && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingAdId(null);
-                            setNewAd({ name: '', placement: 'sidebar', provider: 'adsense', headlineEn: '', targetUrl: '/category/business-news' });
-                          }}
-                          className="text-xs text-neutral-500 hover:text-neutral-900"
-                        >
-                          Cancel
-                        </button>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-                      <input required placeholder="Ad Unit Name" value={newAd.name} onChange={(e) => setNewAd((p) => ({ ...p, name: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                      <select value={newAd.placement} onChange={(e) => setNewAd((p) => ({ ...p, placement: e.target.value }))} className="h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700">
-                        <option value="header">Header</option>
-                        <option value="sidebar">Sidebar</option>
-                        <option value="in_article">In-Article</option>
-                        <option value="homepage">Homepage</option>
-                        <option value="video">Video</option>
-                        <option value="footer">Footer</option>
-                        <option value="mobile_sticky">Mobile Sticky</option>
-                      </select>
-                      <select value={newAd.provider} onChange={(e) => setNewAd((p) => ({ ...p, provider: e.target.value }))} className="h-9 px-2 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700">
-                        <option value="adsense">Google AdSense</option>
-                        <option value="gam">Google Ad Manager</option>
-                        <option value="direct">Direct Sponsor</option>
-                      </select>
-                      <input required placeholder="Headline" value={newAd.headlineEn} onChange={(e) => setNewAd((p) => ({ ...p, headlineEn: e.target.value }))} className="h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700" />
-                      <button type="submit" className="h-9 font-semibold text-white bg-[#b91c1c]">
-                        {editingAdId ? 'Update Placement' : 'Create Placement'}
-                      </button>
-                    </div>
-                  </form>
-
-                  <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800 text-xs">
-                    {data.ads.map((ad) => (
-                      <div key={ad.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
-                        <div className="space-y-0.5">
-                          <p className="font-semibold flex items-center gap-2">
-                            <span>{ad.name} ({ad.placement})</span>
-                            <span
-                              className={`font-data text-[10px] uppercase ${
-                                ad.active
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : 'text-amber-700 dark:text-amber-400'
-                              }`}
-                            >
-                              {ad.active ? 'ACTIVE' : 'ON HOLD'}
-                            </span>
-                          </p>
-                          <p className="font-data text-neutral-500">
-                            {ad.provider.toUpperCase()} · {ad.impressions.toLocaleString()} impr · {ad.clicks.toLocaleString()} clicks
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingAdId(ad.id);
-                              setNewAd({
-                                name: ad.name,
-                                placement: ad.placement,
-                                provider: ad.provider,
-                                headlineEn: ad.headlineEn,
-                                targetUrl: ad.targetUrl,
-                              });
-                            }}
-                            className="font-semibold text-[#b91c1c] hover:underline"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await fetch(`/api/v1/admin/ads/${ad.id}`, {
-                                method: 'PUT',
-                                headers: authHeaders(),
-                                body: JSON.stringify({ active: !ad.active }),
-                              });
-                              showToast(ad.active ? 'Ad placement placed on hold.' : 'Ad placement resumed.');
-                              await Promise.all([loadOverview(), refreshCatalog()]);
-                            }}
-                            className={`font-semibold hover:underline ${
-                              ad.active
-                                ? 'text-amber-700 dark:text-amber-400'
-                                : 'text-emerald-700 dark:text-emerald-400'
-                            }`}
-                          >
-                            {ad.active ? 'Hold' : 'Resume'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await fetch(`/api/v1/admin/ads/${ad.id}`, { method: 'DELETE', headers: authHeaders() });
-                              if (editingAdId === ad.id) setEditingAdId(null);
-                              showToast('Ad placement deleted.');
-                              await Promise.all([loadOverview(), refreshCatalog()]);
-                            }}
-                            className="text-red-600 font-semibold hover:underline"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <AdminAdsPanel
+                  ads={data.ads}
+                  media={data.media}
+                  authHeaders={authHeaders}
+                  onRefresh={async () => {
+                    await Promise.all([loadOverview(), refreshCatalog()]);
+                  }}
+                  onToast={showToast}
+                />
               )}
 
               {/* 10. MEDIA LIBRARY */}

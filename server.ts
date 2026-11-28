@@ -38,6 +38,13 @@ import {
   searchArticles,
 } from './src/lib/editorial.ts';
 import {
+  normalizeAdCode,
+  normalizeAdCodeHeight,
+  normalizeAdCreativeType,
+  sanitizeAdImageUrl,
+  validateAdCreativeInput,
+} from './src/lib/ad-creative.ts';
+import {
   generateImageSitemapXml,
   generateNewsSitemapXml,
   generateRobotsTxt,
@@ -1744,34 +1751,70 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Advertisements CRUD
+  // Advertisements CRUD (Supports Text/Native, Image Banner, and Sandboxed Custom Ad Code)
   app.post('/api/v1/admin/ads', requirePermission('ads.manage'), (req, res) => {
     const actor = (req as AuthedRequest).adminSession!.email;
     const body = req.body || {};
     if (typeof body.name !== 'string' || body.name.trim().length < 2) {
       return res.status(400).json({ error: 'Ad unit name is required.' });
     }
+    const placement: Advertisement['placement'] = [
+      'header',
+      'sidebar',
+      'in_article',
+      'homepage',
+      'video',
+      'footer',
+      'mobile_sticky',
+    ].includes(body.placement)
+      ? body.placement
+      : 'sidebar';
+    const creativeType = normalizeAdCreativeType(body.creativeType);
+    const safeImageUrl = sanitizeAdImageUrl(body.imageUrl);
+    const cleanAdCode = normalizeAdCode(body.adCode);
+    const headlineEn = String(body.headlineEn || body.name).trim().slice(0, 180);
+
+    const validation = validateAdCreativeInput({
+      creativeType,
+      headlineEn,
+      imageUrl: safeImageUrl,
+      adCode: cleanAdCode,
+    });
+    if (!validation.valid) {
+      return res.status(400).json({ error: validation.error });
+    }
+
     const ad: Advertisement = {
       id: `ad-${Date.now()}`,
       name: body.name.trim().slice(0, 120),
-      placement: ['header', 'sidebar', 'in_article', 'homepage', 'video', 'footer', 'mobile_sticky'].includes(body.placement)
-        ? body.placement
-        : 'sidebar',
+      placement,
       provider: ['adsense', 'gam', 'direct'].includes(body.provider) ? body.provider : 'direct',
-      headlineEn: String(body.headlineEn || body.name).slice(0, 180),
-      headlineHi: String(body.headlineHi || body.headlineEn || body.name).slice(0, 180),
-      bodyEn: String(body.bodyEn || '').slice(0, 300),
-      bodyHi: String(body.bodyHi || body.bodyEn || '').slice(0, 300),
-      ctaEn: String(body.ctaEn || 'Learn More').slice(0, 40),
-      ctaHi: String(body.ctaHi || 'जानें').slice(0, 40),
+      creativeType,
+      imageUrl: creativeType === 'image' ? safeImageUrl : safeImageUrl || undefined,
+      imageAlt: String(body.imageAlt || headlineEn || body.name).trim().slice(0, 180),
+      adCode: creativeType === 'code' ? cleanAdCode : cleanAdCode || undefined,
+      codeHeight: normalizeAdCodeHeight(body.codeHeight, placement),
+      headlineEn: headlineEn || body.name.trim().slice(0, 180),
+      headlineHi: String(body.headlineHi || headlineEn || body.name).trim().slice(0, 180),
+      bodyEn: String(body.bodyEn || '').trim().slice(0, 300),
+      bodyHi: String(body.bodyHi || body.bodyEn || '').trim().slice(0, 300),
+      ctaEn: String(body.ctaEn || 'Learn More').trim().slice(0, 40),
+      ctaHi: String(body.ctaHi || 'जानें').trim().slice(0, 40),
       targetUrl: sanitizeSafeUrl(body.targetUrl),
-      slotCode: String(body.slotCode || `SLOT-${Date.now().toString().slice(-4)}`).slice(0, 40),
+      slotCode: String(body.slotCode || `SLOT-${Date.now().toString().slice(-4)}`).trim().slice(0, 40),
       active: body.active !== false,
       impressions: 0,
       clicks: 0,
     };
     store.ads.unshift(ad);
-    recordAudit(actor, 'AD_CREATED', 'advertisement', ad.id, `Created ad placement: ${ad.name}`);
+    recordAudit(
+      actor,
+      'AD_CREATED',
+      'advertisement',
+      ad.id,
+      `Created ${ad.creativeType} ad placement: ${ad.name}`
+    );
+    broadcastEvent('catalog_updated', { updatedAt: new Date().toISOString() });
     res.status(201).json({ data: ad });
   });
 
@@ -1780,20 +1823,80 @@ async function startServer() {
     const ad = store.ads.find((a) => a.id === req.params.id);
     if (!ad) return res.status(404).json({ error: 'Ad not found' });
     const body = req.body || {};
+
+    const nextPlacement: Advertisement['placement'] = [
+      'header',
+      'sidebar',
+      'in_article',
+      'homepage',
+      'video',
+      'footer',
+      'mobile_sticky',
+    ].includes(body.placement)
+      ? body.placement
+      : ad.placement;
+
+    const hasCreativeUpdate =
+      body.creativeType !== undefined ||
+      body.imageUrl !== undefined ||
+      body.adCode !== undefined;
+
+    if (hasCreativeUpdate) {
+      const nextCreativeType = body.creativeType !== undefined
+        ? normalizeAdCreativeType(body.creativeType)
+        : ad.creativeType || 'text';
+      const nextImageUrl = body.imageUrl !== undefined
+        ? sanitizeAdImageUrl(body.imageUrl)
+        : ad.imageUrl || '';
+      const nextAdCode = body.adCode !== undefined
+        ? normalizeAdCode(body.adCode)
+        : ad.adCode || '';
+      const nextHeadlineEn =
+        typeof body.headlineEn === 'string' && body.headlineEn.trim()
+          ? body.headlineEn.trim().slice(0, 180)
+          : ad.headlineEn;
+
+      const validation = validateAdCreativeInput({
+        creativeType: nextCreativeType,
+        headlineEn: nextHeadlineEn,
+        imageUrl: nextImageUrl,
+        adCode: nextAdCode,
+      });
+      if (!validation.valid) {
+        return res.status(400).json({ error: validation.error });
+      }
+
+      ad.creativeType = nextCreativeType;
+      ad.imageUrl = nextImageUrl || undefined;
+      ad.adCode = nextAdCode || undefined;
+    }
+
     if (typeof body.name === 'string' && body.name.trim().length >= 2) ad.name = body.name.trim().slice(0, 120);
     if (typeof body.active === 'boolean') ad.active = body.active;
     if (typeof body.headlineEn === 'string' && body.headlineEn.trim()) ad.headlineEn = body.headlineEn.trim().slice(0, 180);
     if (typeof body.headlineHi === 'string' && body.headlineHi.trim()) ad.headlineHi = body.headlineHi.trim().slice(0, 180);
-    if (['header', 'sidebar', 'in_article', 'homepage', 'video', 'footer', 'mobile_sticky'].includes(body.placement)) {
-      ad.placement = body.placement;
-    }
+    if (typeof body.bodyEn === 'string') ad.bodyEn = body.bodyEn.trim().slice(0, 300);
+    if (typeof body.bodyHi === 'string') ad.bodyHi = body.bodyHi.trim().slice(0, 300);
+    if (typeof body.ctaEn === 'string' && body.ctaEn.trim()) ad.ctaEn = body.ctaEn.trim().slice(0, 40);
+    if (typeof body.ctaHi === 'string' && body.ctaHi.trim()) ad.ctaHi = body.ctaHi.trim().slice(0, 40);
+    if (typeof body.imageAlt === 'string') ad.imageAlt = body.imageAlt.trim().slice(0, 180);
+    if (typeof body.slotCode === 'string' && body.slotCode.trim()) ad.slotCode = body.slotCode.trim().slice(0, 40);
+    if (body.codeHeight !== undefined) ad.codeHeight = normalizeAdCodeHeight(body.codeHeight, nextPlacement);
+    ad.placement = nextPlacement;
     if (['adsense', 'gam', 'direct'].includes(body.provider)) {
       ad.provider = body.provider;
     }
     if (typeof body.targetUrl === 'string' && sanitizeSafeUrl(body.targetUrl) !== '#') {
       ad.targetUrl = sanitizeSafeUrl(body.targetUrl);
     }
-    recordAudit(actor, 'AD_UPDATED', 'advertisement', ad.id, `Updated ad (${ad.active ? 'active' : 'on hold'}): ${ad.name}`);
+    recordAudit(
+      actor,
+      'AD_UPDATED',
+      'advertisement',
+      ad.id,
+      `Updated ${ad.creativeType || 'text'} ad (${ad.active ? 'active' : 'on hold'}): ${ad.name}`
+    );
+    broadcastEvent('catalog_updated', { updatedAt: new Date().toISOString() });
     res.json({ data: ad });
   });
 
@@ -1803,6 +1906,7 @@ async function startServer() {
     if (idx === -1) return res.status(404).json({ error: 'Ad not found' });
     const [removed] = store.ads.splice(idx, 1);
     recordAudit(actor, 'AD_DELETED', 'advertisement', removed.id, `Deleted ad placement: ${removed.name}`);
+    broadcastEvent('catalog_updated', { updatedAt: new Date().toISOString() });
     res.json({ ok: true });
   });
 

@@ -202,11 +202,18 @@ export type AdPlacement =
   | 'footer'
   | 'mobile_sticky';
 
+export type AdCreativeType = 'text' | 'image' | 'code';
+
 export interface Advertisement {
   id: string;
   name: string;
   placement: AdPlacement;
   provider: 'adsense' | 'gam' | 'direct';
+  creativeType?: AdCreativeType;
+  imageUrl?: string;
+  imageAlt?: string;
+  adCode?: string;
+  codeHeight?: number;
   headlineEn: string;
   headlineHi: string;
   bodyEn: string;
