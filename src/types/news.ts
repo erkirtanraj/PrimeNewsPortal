@@ -252,6 +252,34 @@ export interface HomepageSectionConfig {
   categorySlug?: string;
 }
 
+export interface MenuSubItemConfig {
+  id: string;
+  labelEn: string;
+  labelHi: string;
+  to: string;
+  enabled: boolean;
+  openInNewTab?: boolean;
+}
+
+export interface MenuItemConfig {
+  id: string;
+  labelEn: string;
+  labelHi: string;
+  to: string;
+  enabled: boolean;
+  order: number;
+  highlightGold?: boolean;
+  isBrand?: boolean;
+  openInNewTab?: boolean;
+  children?: MenuSubItemConfig[];
+}
+
+export interface NavigationMenusConfig {
+  headerMenu: MenuItemConfig[];
+  topNetworkMenu: MenuItemConfig[];
+  trendingTopicsMenu: MenuItemConfig[];
+}
+
 export interface SiteSettings {
   brandNameEn: string;
   brandNameHi: string;
@@ -273,6 +301,7 @@ export interface SiteSettings {
   liveTvActive: boolean;
   liveTvChannelName: string;
   homepageSections: HomepageSectionConfig[];
+  navigationMenus?: NavigationMenusConfig;
   updatedAt: string;
 }
 

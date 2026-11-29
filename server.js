@@ -3181,6 +3181,98 @@ function findAuthorBySlug(slug, articles, seedAuthors = []) {
   return { author, articles: authored };
 }
 
+// src/lib/header-nav.ts
+function sanitizeMenuPath(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim().slice(0, 300);
+  if (!trimmed) return null;
+  const safe = sanitizeSafeUrl(trimmed);
+  if (safe === "#") return null;
+  return safe;
+}
+function sanitizeMenuId(raw, fallback) {
+  if (typeof raw === "string") {
+    const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 64);
+    if (cleaned.length >= 1) return cleaned;
+  }
+  return fallback;
+}
+function sanitizeSubItems(raw, parentId) {
+  if (!Array.isArray(raw)) return [];
+  const result = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < raw.length && result.length < 16; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const labelEn = typeof item.labelEn === "string" ? item.labelEn.trim().slice(0, 60) : "";
+    const labelHiRaw = typeof item.labelHi === "string" ? item.labelHi.trim().slice(0, 60) : "";
+    const labelHi = labelHiRaw || labelEn;
+    const to = sanitizeMenuPath(item.to);
+    if (!labelEn || !to) continue;
+    let id = sanitizeMenuId(item.id, `${parentId}-sub-${result.length + 1}`);
+    while (seenIds.has(id)) {
+      id = `${id}-${result.length + 1}`;
+    }
+    seenIds.add(id);
+    result.push({
+      id,
+      labelEn,
+      labelHi,
+      to,
+      enabled: item.enabled !== false,
+      openInNewTab: Boolean(item.openInNewTab)
+    });
+  }
+  return result;
+}
+function sanitizeMenuList(raw, prefix, maxItems, allowChildren) {
+  if (!Array.isArray(raw)) return [];
+  const items = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < raw.length && items.length < maxItems; i++) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== "object") continue;
+    const labelEn = typeof entry.labelEn === "string" ? entry.labelEn.trim().slice(0, 60) : "";
+    const labelHiRaw = typeof entry.labelHi === "string" ? entry.labelHi.trim().slice(0, 60) : "";
+    const labelHi = labelHiRaw || labelEn;
+    const to = sanitizeMenuPath(entry.to);
+    if (!labelEn || !to) continue;
+    let id = sanitizeMenuId(entry.id, `${prefix}-${items.length + 1}`);
+    while (seenIds.has(id)) {
+      id = `${id}-${items.length + 1}`;
+    }
+    seenIds.add(id);
+    const parsedOrder = typeof entry.order === "number" && Number.isFinite(entry.order) ? Math.max(1, Math.round(entry.order)) : items.length + 1;
+    const menuItem = {
+      id,
+      labelEn,
+      labelHi,
+      to,
+      enabled: entry.enabled !== false,
+      order: parsedOrder,
+      highlightGold: Boolean(entry.highlightGold),
+      isBrand: Boolean(entry.isBrand),
+      openInNewTab: Boolean(entry.openInNewTab)
+    };
+    if (allowChildren) {
+      menuItem.children = sanitizeSubItems(entry.children, id);
+    }
+    items.push(menuItem);
+  }
+  return items.sort((a, b) => a.order - b.order).map((item, idx) => ({ ...item, order: idx + 1 }));
+}
+function sanitizeNavigationMenus(raw, fallback) {
+  const input = raw && typeof raw === "object" ? raw : {};
+  const headerMenu = Array.isArray(input.headerMenu) ? sanitizeMenuList(input.headerMenu, "nav", 14, true) : fallback?.headerMenu || [];
+  const topNetworkMenu = Array.isArray(input.topNetworkMenu) ? sanitizeMenuList(input.topNetworkMenu, "net", 18, false) : fallback?.topNetworkMenu || [];
+  const trendingTopicsMenu = Array.isArray(input.trendingTopicsMenu) ? sanitizeMenuList(input.trendingTopicsMenu, "topic", 18, false) : fallback?.trendingTopicsMenu || [];
+  return {
+    headerMenu,
+    topNetworkMenu,
+    trendingTopicsMenu
+  };
+}
+
 // src/lib/seo-xml.ts
 function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -6813,12 +6905,19 @@ data: ${JSON.stringify({ status: "live", time: (/* @__PURE__ */ new Date()).toIS
       if (typeof body.liveTvStreamUrl === "string" && sanitizeSafeUrl(body.liveTvStreamUrl) !== "#") {
         store.settings.liveTvStreamUrl = sanitizeSafeUrl(body.liveTvStreamUrl);
       }
+      if (body.navigationMenus && typeof body.navigationMenus === "object") {
+        store.settings.navigationMenus = sanitizeNavigationMenus(
+          body.navigationMenus,
+          store.settings.navigationMenus
+        );
+      }
     }
     if (canEditHomepage && Array.isArray(body.homepageSections)) {
       store.settings.homepageSections = body.homepageSections.slice(0, 20);
     }
     store.settings.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-    recordAudit(actor, "SETTINGS_UPDATED", "settings", "global", `Updated site settings / homepage layout`);
+    const changeSummary = body.navigationMenus && typeof body.navigationMenus === "object" ? "Updated site settings & navigation menus" : "Updated site settings / homepage layout";
+    recordAudit(actor, "SETTINGS_UPDATED", "settings", "global", changeSummary);
     broadcastEvent("settings_updated", store.settings);
     res.json({ data: store.settings });
   });

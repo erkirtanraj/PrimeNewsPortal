@@ -16,7 +16,7 @@
     "clean": "rm -rf dist server.js",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/editorial.test.ts src/lib/seo-xml.test.ts src/lib/access-control.test.ts src/lib/ad-creative.test.ts src/lib/ad-engine.test.ts src/lib/ad-networks.test.ts src/lib/ams-api.test.ts server/env.test.ts server/production.test.ts firestore.rules.test.ts",
+    "test": "tsx --test src/lib/editorial.test.ts src/lib/header-nav.test.ts src/lib/seo-xml.test.ts src/lib/access-control.test.ts src/lib/ad-creative.test.ts src/lib/ad-engine.test.ts src/lib/ad-networks.test.ts src/lib/ams-api.test.ts server/env.test.ts server/production.test.ts firestore.rules.test.ts",
     "verify:deploy": "node scripts/verify-deployment.mjs"
   },
   "dependencies": {

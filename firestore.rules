@@ -478,7 +478,7 @@ service cloud.firestore {
 
     function isValidSiteSettings(data) {
       return data.keys().hasAll(['brandNameEn', 'brandNameHi', 'accentColor', 'updatedAt'])
-        && data.keys().hasOnly(['brandNameEn', 'brandNameHi', 'taglineEn', 'taglineHi', 'accentColor', 'liveTvActive', 'liveTvStreamUrl', 'homepageSections', 'updatedAt'])
+        && data.keys().hasOnly(['brandNameEn', 'brandNameHi', 'taglineEn', 'taglineHi', 'accentColor', 'liveTvActive', 'liveTvStreamUrl', 'homepageSections', 'navigationMenus', 'updatedAt'])
         && isNonEmptyString(data.brandNameEn, 80)
         && isNonEmptyString(data.brandNameHi, 80)
         && isOptionalString(data, 'taglineEn', 160)
@@ -487,6 +487,7 @@ service cloud.firestore {
         && (!('liveTvActive' in data) || data.liveTvActive is bool)
         && isOptionalString(data, 'liveTvStreamUrl', 500)
         && (!('homepageSections' in data) || (data.homepageSections is list && data.homepageSections.size() <= 20))
+        && (!('navigationMenus' in data) || data.navigationMenus is map)
         && isNonEmptyString(data.updatedAt, 64);
     }
 

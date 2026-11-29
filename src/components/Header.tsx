@@ -21,11 +21,12 @@ import {
 import { usePortal } from '../context/PortalContext';
 import {
   formatIstDateTime,
-  getHeaderNavTabs,
   getTabLabel,
-  getTopNetworkLinks,
-  getTrendingTopicTabs,
+  isExternalMenuUrl,
   isHeaderTabActive,
+  resolveHeaderNavTabs,
+  resolveTopNetworkLinks,
+  resolveTrendingTopicTabs,
 } from '../lib/header-nav';
 
 export function Header() {
@@ -127,15 +128,23 @@ export function Header() {
   }, []);
 
   const networkLinks = useMemo(
-    () => getTopNetworkLinks(settings.brandNameEn, settings.brandNameHi),
-    [settings.brandNameEn, settings.brandNameHi]
+    () =>
+      resolveTopNetworkLinks(
+        settings.brandNameEn,
+        settings.brandNameHi,
+        settings.navigationMenus?.topNetworkMenu
+      ),
+    [settings.brandNameEn, settings.brandNameHi, settings.navigationMenus?.topNetworkMenu]
   );
 
-  const navTabs = useMemo(() => getHeaderNavTabs(categories), [categories]);
+  const navTabs = useMemo(
+    () => resolveHeaderNavTabs(categories, settings.navigationMenus?.headerMenu),
+    [categories, settings.navigationMenus?.headerMenu]
+  );
 
   const topicTabs = useMemo(
-    () => getTrendingTopicTabs(trendingSearches),
-    [trendingSearches]
+    () => resolveTrendingTopicTabs(trendingSearches, settings.navigationMenus?.trendingTopicsMenu),
+    [trendingSearches, settings.navigationMenus?.trendingTopicsMenu]
   );
 
   const regionalCats = useMemo(
@@ -219,20 +228,29 @@ export function Header() {
             className="hidden xl:flex items-center gap-4 text-xs font-semibold text-neutral-500 dark:text-neutral-400 overflow-x-auto scrollbar-none flex-1 min-w-0 justify-center"
           >
             {networkLinks.map((item) => {
+              const external = isExternalMenuUrl(item.to) || item.openInNewTab;
               const active =
-                item.to === '/'
+                !isExternalMenuUrl(item.to) &&
+                (item.to === '/'
                   ? location.pathname === '/'
-                  : location.pathname.startsWith(item.to);
-              return (
-                <Link
+                  : location.pathname.startsWith(item.to));
+              const cls = `whitespace-nowrap shrink-0 transition-colors ${
+                item.isBrand || active
+                  ? 'text-neutral-950 dark:text-white font-bold'
+                  : 'hover:text-neutral-950 dark:hover:text-white'
+              }`;
+              return external ? (
+                <a
                   key={item.id}
-                  to={item.to}
-                  className={`whitespace-nowrap shrink-0 transition-colors ${
-                    item.isBrand || active
-                      ? 'text-neutral-950 dark:text-white font-bold'
-                      : 'hover:text-neutral-950 dark:hover:text-white'
-                  }`}
+                  href={item.to}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cls}
                 >
+                  {getTabLabel(item, lang)}
+                </a>
+              ) : (
+                <Link key={item.id} to={item.to} className={cls}>
                   {getTabLabel(item, lang)}
                 </Link>
               );
@@ -339,29 +357,55 @@ export function Header() {
             </Link>
           </div>
 
-          {/* Center: Primary Broadcast Nav Tabs (with Gold Specials & Dropdowns) */}
+          {/* Center: Primary Broadcast Nav Tabs (with Gold Specials, Dropdowns & Auto More) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-4 xl:gap-6 h-full flex-1 pl-2"
+            className={`hidden lg:flex items-center h-full flex-1 min-w-0 pl-1 ${
+              navTabs.length >= 8 ? 'gap-2.5 xl:gap-3.5' : 'gap-4 xl:gap-5'
+            }`}
           >
-            {navTabs.map((tab) => {
+            {navTabs.slice(0, 8).map((tab) => {
               const active = isHeaderTabActive(tab, location.pathname);
               const hasDropdown = Boolean(tab.children && tab.children.length > 0);
               const isOpen = openDropdownId === tab.id;
+              const tabExternal = isExternalMenuUrl(tab.to) || tab.openInNewTab;
+              const sizeCls = navTabs.length >= 8 ? 'text-[13px] xl:text-[14px]' : 'text-[14px] xl:text-[15px]';
+              const tabLinkCls = `h-full inline-flex items-center ${sizeCls} font-bold whitespace-nowrap transition-colors ${
+                active
+                  ? 'rgb-broadcast-tab-active'
+                  : tab.highlightGold
+                    ? 'text-[#FACC15] hover:text-yellow-200'
+                    : 'text-white/95 hover:text-white'
+              }`;
 
               return (
                 <div
                   key={tab.id}
-                  className="relative h-full flex items-center"
+                  className="relative h-full flex items-center shrink-0"
                 >
                   {hasDropdown ? (
                     <div className={`h-full inline-flex items-center gap-0.5 ${active ? 'rgb-broadcast-tab-active' : ''}`}>
-                      <Link
-                        to={tab.to}
-                        className="h-full inline-flex items-center text-[14px] xl:text-[15px] font-bold text-white/95 hover:text-white whitespace-nowrap transition-colors"
-                      >
-                        {getTabLabel(tab, lang)}
-                      </Link>
+                      {tabExternal ? (
+                        <a
+                          href={tab.to}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`h-full inline-flex items-center ${sizeCls} font-bold whitespace-nowrap transition-colors ${
+                            tab.highlightGold ? 'text-[#FACC15] hover:text-yellow-200' : 'text-white/95 hover:text-white'
+                          }`}
+                        >
+                          {getTabLabel(tab, lang)}
+                        </a>
+                      ) : (
+                        <Link
+                          to={tab.to}
+                          className={`h-full inline-flex items-center ${sizeCls} font-bold whitespace-nowrap transition-colors ${
+                            tab.highlightGold ? 'text-[#FACC15] hover:text-yellow-200' : 'text-white/95 hover:text-white'
+                          }`}
+                        >
+                          {getTabLabel(tab, lang)}
+                        </Link>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -372,24 +416,24 @@ export function Header() {
                         }}
                         aria-label={`${getTabLabel(tab, lang)} sub-sections`}
                         aria-expanded={isOpen}
-                        className="p-1 text-white/80 hover:text-white transition-colors"
+                        className="p-0.5 text-white/80 hover:text-white transition-colors"
                       >
                         <ChevronDown
-                          className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                          className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`}
                         />
                       </button>
                     </div>
-                  ) : (
-                    <Link
-                      to={tab.to}
-                      className={`h-full inline-flex items-center text-[14px] xl:text-[15px] font-bold whitespace-nowrap transition-colors ${
-                        active
-                          ? 'rgb-broadcast-tab-active'
-                          : tab.highlightGold
-                            ? 'text-[#FACC15] hover:text-yellow-200'
-                            : 'text-white/95 hover:text-white'
-                      }`}
+                  ) : tabExternal ? (
+                    <a
+                      href={tab.to}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={tabLinkCls}
                     >
+                      {getTabLabel(tab, lang)}
+                    </a>
+                  ) : (
+                    <Link to={tab.to} className={tabLinkCls}>
                       {getTabLabel(tab, lang)}
                     </Link>
                   )}
@@ -399,18 +443,31 @@ export function Header() {
                       role="menu"
                       className="absolute left-0 top-full mt-0 w-60 bg-white dark:bg-[#121826] text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-700 shadow-2xl py-2 z-50"
                     >
-                      {tab.children!.map((child) => {
-                        const childActive = location.pathname === child.to;
-                        return (
+                      {tab.children!.map((child, childIdx) => {
+                        const childActive = !isExternalMenuUrl(child.to) && location.pathname === child.to;
+                        const childExternal = isExternalMenuUrl(child.to) || child.openInNewTab;
+                        const childCls = `block px-4 py-2 text-xs font-semibold transition-colors ${
+                          childActive
+                            ? 'rgb-accent-text bg-neutral-50 dark:bg-[#1A2234]'
+                            : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-[#1A2234] rgb-hover-accent'
+                        }`;
+                        return childExternal ? (
+                          <a
+                            key={child.id || `${child.to}-${childIdx}`}
+                            href={child.to}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            role="menuitem"
+                            className={childCls}
+                          >
+                            {getTabLabel(child, lang)}
+                          </a>
+                        ) : (
                           <Link
-                            key={child.to}
+                            key={child.id || `${child.to}-${childIdx}`}
                             to={child.to}
                             role="menuitem"
-                            className={`block px-4 py-2 text-xs font-semibold transition-colors ${
-                              childActive
-                                ? 'rgb-accent-text bg-neutral-50 dark:bg-[#1A2234]'
-                                : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-[#1A2234] rgb-hover-accent'
-                            }`}
+                            className={childCls}
                           >
                             {getTabLabel(child, lang)}
                           </Link>
@@ -421,6 +478,60 @@ export function Header() {
                 </div>
               );
             })}
+
+            {navTabs.length > 8 && (
+              <div className="relative h-full flex items-center shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenDropdownId((prev) => (prev === '__more__' ? null : '__more__'));
+                    setEditionOpen(false);
+                    setAlertsOpen(false);
+                    setNetworkMoreOpen(false);
+                  }}
+                  aria-expanded={openDropdownId === '__more__'}
+                  className="h-full inline-flex items-center gap-0.5 text-[13px] xl:text-[14px] font-bold text-white/95 hover:text-white whitespace-nowrap transition-colors"
+                >
+                  <span>{lang === 'hi' ? 'अन्य' : 'More'}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${openDropdownId === '__more__' ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                {openDropdownId === '__more__' && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-0 w-56 bg-white dark:bg-[#121826] text-neutral-900 dark:text-neutral-100 border border-neutral-200 dark:border-neutral-700 shadow-2xl py-2 z-50"
+                  >
+                    {navTabs.slice(8).map((extraTab) => {
+                      const extraExternal = isExternalMenuUrl(extraTab.to) || extraTab.openInNewTab;
+                      const extraCls =
+                        'block px-4 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-[#1A2234] rgb-hover-accent';
+                      return extraExternal ? (
+                        <a
+                          key={extraTab.id}
+                          href={extraTab.to}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          role="menuitem"
+                          className={extraCls}
+                        >
+                          {getTabLabel(extraTab, lang)}
+                        </a>
+                      ) : (
+                        <Link
+                          key={extraTab.id}
+                          to={extraTab.to}
+                          role="menuitem"
+                          className={extraCls}
+                        >
+                          {getTabLabel(extraTab, lang)}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </nav>
 
           {/* Right: Broadcast Utility Cluster (EDITION, E-PAPER, THEME, RADIO, ALERTS, LIVE TV, SEARCH) */}
@@ -845,18 +956,31 @@ export function Header() {
             aria-label="Trending topics"
             className="flex-1 min-w-0 flex items-center gap-2 sm:gap-2.5 overflow-x-auto scrollbar-none py-0.5"
           >
-            {topicTabs.map((topic) => (
-              <Link
-                key={topic.id}
-                to={topic.to}
-                onClick={() => {
-                  if (topic.query) addSearchHistory(topic.query);
-                }}
-                className="rgb-topic-chip px-3.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-bold whitespace-nowrap shrink-0"
-              >
-                {getTabLabel(topic, lang)}
-              </Link>
-            ))}
+            {topicTabs.map((topic) => {
+              const external = isExternalMenuUrl(topic.to) || topic.openInNewTab;
+              return external ? (
+                <a
+                  key={topic.id}
+                  href={topic.to}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rgb-topic-chip px-3.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-bold whitespace-nowrap shrink-0"
+                >
+                  {getTabLabel(topic, lang)}
+                </a>
+              ) : (
+                <Link
+                  key={topic.id}
+                  to={topic.to}
+                  onClick={() => {
+                    if (topic.query) addSearchHistory(topic.query);
+                  }}
+                  className="rgb-topic-chip px-3.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-bold whitespace-nowrap shrink-0"
+                >
+                  {getTabLabel(topic, lang)}
+                </Link>
+              );
+            })}
           </nav>
 
           <button

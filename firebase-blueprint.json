@@ -422,6 +422,7 @@
         "liveTvActive": { "type": "boolean" },
         "liveTvStreamUrl": { "type": "string", "maxLength": 500 },
         "homepageSections": { "type": "array" },
+        "navigationMenus": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["brandNameEn", "brandNameHi", "accentColor", "updatedAt"]

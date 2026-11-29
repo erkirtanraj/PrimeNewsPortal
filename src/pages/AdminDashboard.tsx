@@ -36,6 +36,7 @@ import {
   YAxis,
 } from 'recharts';
 import { AdminAdsPanel } from '../components/AdminAdsPanel';
+import { MenuManagerPanel } from '../components/admin/MenuManagerPanel';
 import { UserAccessManager } from '../components/UserAccessManager';
 import { usePortal } from '../context/PortalContext';
 import { useDocumentSeo } from '../hooks/useDocumentSeo';
@@ -524,7 +525,7 @@ export function AdminDashboard() {
       body: JSON.stringify(nextSettings),
     });
     if (res.ok) {
-      showToast('Portal settings and homepage configuration saved.');
+      showToast('Portal settings, menus, and homepage configuration saved.');
       await Promise.all([loadOverview(), refreshCatalog()]);
     }
   };
@@ -2464,6 +2465,14 @@ export function AdminDashboard() {
                       Save Portal Settings
                     </button>
                   </div>
+
+                  {/* Navigation Menu Manager (Primary Header, Top Utility, Trending Topics) */}
+                  <MenuManagerPanel
+                    settings={settingsDraft}
+                    categories={data.categories}
+                    onChange={setSettingsDraft}
+                    onSave={saveSettings}
+                  />
 
                   {/* RBAC Roles & Audit Logs */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

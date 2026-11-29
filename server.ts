@@ -31,6 +31,7 @@ import {
   sanitizeSafeUrl,
   searchArticles,
 } from './src/lib/editorial.ts';
+import { sanitizeNavigationMenus } from './src/lib/header-nav.ts';
 import {
   generateImageSitemapXml,
   generateNewsSitemapXml,
@@ -2226,12 +2227,22 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
       if (typeof body.liveTvStreamUrl === 'string' && sanitizeSafeUrl(body.liveTvStreamUrl) !== '#') {
         store.settings.liveTvStreamUrl = sanitizeSafeUrl(body.liveTvStreamUrl);
       }
+      if (body.navigationMenus && typeof body.navigationMenus === 'object') {
+        store.settings.navigationMenus = sanitizeNavigationMenus(
+          body.navigationMenus,
+          store.settings.navigationMenus
+        );
+      }
     }
     if (canEditHomepage && Array.isArray(body.homepageSections)) {
       store.settings.homepageSections = body.homepageSections.slice(0, 20);
     }
     store.settings.updatedAt = new Date().toISOString();
-    recordAudit(actor, 'SETTINGS_UPDATED', 'settings', 'global', `Updated site settings / homepage layout`);
+    const changeSummary =
+      body.navigationMenus && typeof body.navigationMenus === 'object'
+        ? 'Updated site settings & navigation menus'
+        : 'Updated site settings / homepage layout';
+    recordAudit(actor, 'SETTINGS_UPDATED', 'settings', 'global', changeSummary);
     broadcastEvent('settings_updated', store.settings);
     res.json({ data: store.settings });
   });

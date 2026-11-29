@@ -137,6 +137,33 @@ test('CMS data and active editorial sessions persist across server restarts with
     assert.equal(createRes.status, 201);
     const createdJson = await createRes.json();
     createdSlug = createdJson.data.slug;
+
+    // Save custom navigation menus under admin settings (with an unsafe link that must be stripped)
+    const menuRes = await fetch(`${srv1.baseUrl}/api/v1/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        navigationMenus: {
+          headerMenu: [
+            { id: 'home', labelEn: 'Home', labelHi: 'होम', to: '/', enabled: true, order: 1 },
+            { id: 'budget', labelEn: 'Budget 2026', labelHi: 'बजट 2026', to: '/category/business-news', enabled: true, order: 2, highlightGold: true },
+            { id: 'xss', labelEn: 'Bad', labelHi: 'Bad', to: 'javascript:alert(1)', enabled: true, order: 3 },
+          ],
+          topNetworkMenu: [
+            { id: 'brand', labelEn: 'Samachar Setu', labelHi: 'समाचार सेतु', to: '/', enabled: true, order: 1, isBrand: true },
+          ],
+          trendingTopicsMenu: [
+            { id: 't1', labelEn: 'Budget Live', labelHi: 'बजट लाइव', to: '/search?q=Budget', enabled: true, order: 1 },
+          ],
+        },
+      }),
+    });
+    assert.equal(menuRes.status, 200);
+    const menuJson = await menuRes.json();
+    assert.equal(menuJson.data.navigationMenus.headerMenu.length, 2, 'unsafe javascript: menu item must be stripped');
   } finally {
     await srv1.close();
   }
@@ -155,6 +182,12 @@ test('CMS data and active editorial sessions persist across server restarts with
     assert.equal(articleRes.status, 200, 'created article must persist across restarts');
     const articleJson = await articleRes.json();
     assert.equal(articleJson.data.titleEn, 'cPanel Production Persistence Verification Report');
+
+    // Saved navigationMenus must persist across restarts!
+    const settingsRes = await fetch(`${srv2.baseUrl}/api/v1/settings`);
+    assert.equal(settingsRes.status, 200);
+    const settingsJson = await settingsRes.json();
+    assert.equal(settingsJson.data.navigationMenus.headerMenu[1].labelEn, 'Budget 2026');
   } finally {
     await srv2.close();
     fs.rmSync(dataDir, { recursive: true, force: true });

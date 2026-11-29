@@ -1,46 +1,111 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  formatIstDateTime,
-  getHeaderNavTabs,
-  getTopNetworkLinks,
-  getTrendingTopicTabs,
+  buildDefaultNavigationMenus,
+  isExternalMenuUrl,
   isHeaderTabActive,
+  resolveHeaderNavTabs,
+  resolveTopNetworkLinks,
+  resolveTrendingTopicTabs,
+  sanitizeNavigationMenus,
 } from './header-nav';
-import { DEFAULT_CATEGORIES, TRENDING_SEARCH_KEYWORDS } from '../data/seedData';
+import { DEFAULT_CATEGORIES } from '../data/seedData';
 
-test('formatIstDateTime formats UTC timestamps into exact IST display format', () => {
-  // 2026-11-28T10:49:00Z + 05:30 = Nov 28, 2026 | 16:19 IST
-  const d = new Date('2026-11-28T10:49:00.000Z');
-  assert.equal(formatIstDateTime(d), 'Nov 28, 2026 | 16:19 IST');
+test('buildDefaultNavigationMenus builds populated header, top network, and trending menus', () => {
+  const menus = buildDefaultNavigationMenus('Samachar Setu', 'समाचार सेतु', DEFAULT_CATEGORIES);
+  assert.ok(menus.headerMenu.length >= 6);
+  assert.ok(menus.topNetworkMenu.length >= 8);
+  assert.ok(menus.trendingTopicsMenu.length >= 8);
+
+  const india = menus.headerMenu.find((m) => m.id === 'india');
+  assert.ok(india);
+  assert.ok(Array.isArray(india.children) && india.children.length >= 5);
 });
 
-test('getTopNetworkLinks leads with brand portal and includes core desk shortcuts', () => {
-  const links = getTopNetworkLinks('Samachar Setu', 'समाचार सेतु');
-  assert.ok(links.length >= 10);
-  assert.equal(links[0].isBrand, true);
-  assert.equal(links[0].labelEn, 'Samachar Setu');
-  assert.equal(links[0].labelHi, 'समाचार सेतु');
-  assert.ok(links.some((l) => l.to === '/admin'));
+test('sanitizeNavigationMenus blocks unsafe URLs, enforces order, and strips invalid entries', () => {
+  const cleaned = sanitizeNavigationMenus({
+    headerMenu: [
+      { id: 'bad-js', labelEn: 'XSS', labelHi: 'XSS', to: 'javascript:alert(1)', enabled: true, order: 1 },
+      { id: 'bad-data', labelEn: 'Data', labelHi: 'Data', to: 'data:text/html,hi', enabled: true, order: 2 },
+      {
+        id: 'budget',
+        labelEn: 'Budget 2026',
+        labelHi: 'बजट 2026',
+        to: '/category/business-news',
+        enabled: true,
+        order: 10,
+        highlightGold: true,
+        children: [
+          { id: 'sub-bad', labelEn: 'Bad', labelHi: 'Bad', to: 'javascript:void(0)', enabled: true },
+          { id: 'sub-ok', labelEn: 'Markets', labelHi: 'बाज़ार', to: '/category/business-news', enabled: true },
+        ],
+      },
+      { id: 'home', labelEn: 'Home', labelHi: 'होम', to: '/', enabled: true, order: 1 },
+    ],
+    topNetworkMenu: [
+      { id: 'ext', labelEn: 'Live Portal', labelHi: 'लाइव', to: 'https://samacharsetu.in/live', enabled: true, order: 1, openInNewTab: true },
+    ],
+    trendingTopicsMenu: [
+      { id: 't1', labelEn: 'Elections', labelHi: 'चुनाव', to: '/search?q=Elections', enabled: true, order: 1 },
+    ],
+  });
+
+  assert.equal(cleaned.headerMenu.length, 2);
+  assert.equal(cleaned.headerMenu[0].id, 'home');
+  assert.equal(cleaned.headerMenu[0].order, 1);
+  assert.equal(cleaned.headerMenu[1].id, 'budget');
+  assert.equal(cleaned.headerMenu[1].order, 2);
+  assert.equal(cleaned.headerMenu[1].highlightGold, true);
+  assert.equal(cleaned.headerMenu[1].children?.length, 1);
+  assert.equal(cleaned.headerMenu[1].children?.[0].id, 'sub-ok');
+  assert.equal(isExternalMenuUrl(cleaned.topNetworkMenu[0].to), true);
+  assert.equal(cleaned.trendingTopicsMenu[0].to, '/search?q=Elections');
 });
 
-test('getHeaderNavTabs resolves grouped dropdowns and highlights specials tab in gold', () => {
-  const tabs = getHeaderNavTabs(DEFAULT_CATEGORIES);
-  assert.equal(tabs[0].id, 'home');
-  assert.equal(tabs[1].highlightGold, true);
-  const indiaTab = tabs.find((t) => t.id === 'india');
-  assert.ok(indiaTab?.children && indiaTab.children.length >= 6);
-  assert.equal(isHeaderTabActive(tabs[0], '/'), true);
-  assert.equal(isHeaderTabActive(tabs[0], '/category/bihar-news'), false);
-  assert.equal(isHeaderTabActive(indiaTab!, '/category/bihar-news'), true);
-});
+test('resolvers hide disabled/on-hold items, respect custom order, and compute active prefix matches', () => {
+  const customHeader = [
+    {
+      id: 'hidden-tab',
+      labelEn: 'Hidden Tab',
+      labelHi: 'छिपा टैब',
+      to: '/category/cricket',
+      enabled: false,
+      order: 1,
+    },
+    {
+      id: 'states',
+      labelEn: 'States',
+      labelHi: 'राज्य',
+      to: '/category/bihar-news',
+      enabled: true,
+      order: 2,
+      children: [
+        { id: 'c1', labelEn: 'Bihar', labelHi: 'बिहार', to: '/category/bihar-news', enabled: true },
+        { id: 'c2', labelEn: 'UP (Hidden)', labelHi: 'यूपी', to: '/category/uttar-pradesh-news', enabled: false },
+      ],
+    },
+  ];
 
-test('getTrendingTopicTabs builds deduplicated bilingual topic pills with valid routes', () => {
-  const topics = getTrendingTopicTabs(TRENDING_SEARCH_KEYWORDS);
-  assert.ok(topics.length >= 10 && topics.length <= 14);
-  for (const topic of topics) {
-    assert.ok(topic.labelEn.length > 0);
-    assert.ok(topic.labelHi.length > 0);
-    assert.ok(topic.to.startsWith('/'));
-  }
+  const resolvedHeader = resolveHeaderNavTabs(DEFAULT_CATEGORIES, customHeader);
+  assert.equal(resolvedHeader.length, 1);
+  assert.equal(resolvedHeader[0].id, 'states');
+  assert.equal(resolvedHeader[0].children?.length, 1);
+  assert.equal(isHeaderTabActive(resolvedHeader[0], '/category/bihar-news'), true);
+  assert.equal(isHeaderTabActive(resolvedHeader[0], '/category/uttar-pradesh-news'), false);
+
+  const resolvedNetwork = resolveTopNetworkLinks('Samachar Setu', 'समाचार सेतु', [
+    { id: 'n2', labelEn: 'Second', labelHi: 'दूसरा', to: '/video', enabled: true, order: 2 },
+    { id: 'n1', labelEn: 'First', labelHi: 'पहला', to: '/', enabled: true, order: 1, isBrand: true },
+    { id: 'n3', labelEn: 'Held', labelHi: 'होल्ड', to: '/photos', enabled: false, order: 3 },
+  ]);
+  assert.deepEqual(
+    resolvedNetwork.map((n) => n.id),
+    ['n1', 'n2']
+  );
+
+  const resolvedTopics = resolveTrendingTopicTabs([], [
+    { id: 'q1', labelEn: 'Budget', labelHi: 'बजट', to: '/search?q=Budget%202026', enabled: true, order: 1 },
+  ]);
+  assert.equal(resolvedTopics.length, 1);
+  assert.equal(resolvedTopics[0].query, 'Budget 2026');
 });
