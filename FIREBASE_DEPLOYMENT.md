@@ -18,30 +18,38 @@ Firebase Authentication blocks sign-in popups and redirects from unlisted domain
 
 ---
 
-## 2. Deploying Firestore Security Rules
+## 2. Deploying to Firebase
 
-The repository maintains a synchronized schema blueprint (`firebase-blueprint.json`) and security ruleset (`firestore.rules`).
+This repository includes `.firebaserc`, `firebase.json` (mapped to the named Firestore database `ai-studio-primenewsportal-c8444e03-a12f-475e-ae84-052457a227a5`), and `apphosting.yaml`.
 
-### Pre-deployment Checks
-Run locally before deploying rules:
+### Option A: Full-Stack Deployment via Firebase App Hosting (Recommended)
+Because **Samachar Setu** runs an Express API backend (`/api/v1/*`, CMS persistence, SSE live stream, XML sitemaps) alongside the React frontend, **Firebase App Hosting** is the recommended Firebase hosting option:
+
+1. Push this repository to GitHub.
+2. Open [Firebase Console](https://console.firebase.google.com/project/gen-lang-client-0014462917/apphosting) -> **Build -> App Hosting -> Create backend**.
+3. Connect your GitHub repository and select your deployment branch.
+4. Set the required production environment variables/secrets (`APP_URL`, `SESSION_SECRET`, `ADMIN_PASSCODE`, and optional `CRON_SECRET`) in **App Hosting -> Settings -> Environment & Secrets** (see `apphosting.yaml` and `PRODUCTION_ENVIRONMENT.md`).
+5. Firebase App Hosting automatically runs `npm run build` and starts the production server with `npm start` (`node server.js`).
+
+### Option B: Deploy Firestore Rules & Static Frontend via Firebase CLI
+To deploy Firestore security rules and/or the static Vite build (`dist/`) from your local terminal:
+
 ```bash
-# Validate rules syntax & security invariants
+# 1. Validate rules syntax & security invariants
 npx eslint firestore.rules
-
-# Run automated rules & schema verification suite
 npx tsx --test firestore.rules.test.ts
+
+# 2. Build production bundle
+npm run build
+
+# 3. Authenticate and deploy to Firebase project gen-lang-client-0014462917
+npx firebase-tools login
+npx firebase-tools deploy --only firestore:rules
+npx firebase-tools deploy --only hosting,firestore:rules
 ```
 
-### Deploy via Firebase CLI
-If deploying outside AI Studio using the Firebase CLI:
-```bash
-npm install -g firebase-tools
-firebase login
-firebase use <your-firebase-project-id>
-firebase deploy --only firestore:rules
-```
+> **Note:** Static Firebase Hosting serves the React SPA (`dist/`) and Firestore rules only. For live `/api/v1/*` routes and Server-Sent Events, use **Firebase App Hosting** (Option A) or host the Express backend on Cloud Run / cPanel and point API requests to it.
 
-> **Named Database Note:** If using a named Firestore database (configured in `firebase-applet-config.json` under `firestoreDatabaseId`), verify `firebase.json` maps `firestore.database` to that exact database ID before running `firebase deploy`.
 
 ---
 

@@ -1,0 +1,27 @@
+# Firebase App Hosting configuration for full-stack Node.js + Express deployment
+# Connects your GitHub repository directly to Firebase App Hosting (Cloud Run)
+runConfig:
+  minInstances: 0
+  maxInstances: 4
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 512
+
+env:
+  - variable: NODE_ENV
+    value: production
+    availability:
+      - RUNTIME
+  - variable: TRUST_PROXY
+    value: "1"
+    availability:
+      - RUNTIME
+  - variable: DATA_DIR
+    value: /tmp/samachar-setu-data
+    availability:
+      - RUNTIME
+  # Configure the following in Firebase Console -> App Hosting -> Secrets / Env:
+  # - APP_URL (your https://<backend>.hosted.app or custom domain)
+  # - SESSION_SECRET (64-char random hex secret)
+  # - ADMIN_PASSCODE (min 10-char strong newsroom passcode)
+  # - CRON_SECRET (optional, min 16-char secret for scheduled publishing)
