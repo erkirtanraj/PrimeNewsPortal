@@ -18,10 +18,14 @@ import { useDocumentSeo } from '../hooks/useDocumentSeo';
 import {
   buildBreadcrumbJsonLd,
   buildNewsArticleJsonLd,
+  findAuthorBySlug,
+  getAuthorSlug,
   getCategoryLabel,
 } from '../lib/editorial';
+import { DEFAULT_AUTHORS } from '../data/seedData';
 import { EditorialImage } from '../components/EditorialImage';
 import { AdSlot } from '../components/AdSlot';
+import { RelatedStories } from '../components/RelatedStories';
 import type { Article, CommentItem } from '../types/news';
 
 function renderRichBody(body: string, fontScale: number, categorySlug?: string) {
@@ -443,7 +447,16 @@ export function ArticlePage() {
             <div className="pt-4 border-t border-neutral-200/80 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-                  {article.authorName}
+                  {article.isSponsored && article.sponsorName ? (
+                    article.sponsorName
+                  ) : (
+                    <Link
+                      to={`/author/${getAuthorSlug(article)}`}
+                      className="hover:text-[#b91c1c] dark:hover:text-red-400 hover:underline transition-colors"
+                    >
+                      {article.authorName}
+                    </Link>
+                  )}
                 </p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
                   {article.authorRole} · {lang === 'hi' ? 'प्रकाशित:' : 'Published'}{' '}
@@ -613,23 +626,98 @@ export function ArticlePage() {
           )}
 
           {/* Author / Commercial Partner Attribution Box */}
-          <div className="border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#121722] p-5 space-y-1.5">
-            <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-              {article.isSponsored
-                ? lang === 'hi'
-                  ? 'व्यावसायिक पार्टनर विवरण'
-                  : 'Commercial Partner Attribution'
-                : lang === 'hi'
-                  ? 'रिपोर्टर परिचय'
-                  : 'About the Correspondent'}
-            </p>
-            <p className="font-editorial text-lg font-bold text-neutral-950 dark:text-white">
-              {article.isSponsored && article.sponsorName ? article.sponsorName : article.authorName}
-            </p>
-            <p className="text-xs text-neutral-600 dark:text-neutral-400">
-              {article.authorBio || `${article.authorRole} reporting for ${settings.brandNameEn}.`}
-            </p>
-          </div>
+          {(() => {
+            const authorSlug = getAuthorSlug(article);
+            const resolvedProfile = !article.isSponsored
+              ? findAuthorBySlug(authorSlug, articles, DEFAULT_AUTHORS)?.author
+              : null;
+            const authorBio =
+              (lang === 'hi'
+                ? article.authorBioHi || resolvedProfile?.bioHi
+                : article.authorBio || resolvedProfile?.bioEn) ||
+              `${article.authorRole} reporting for ${settings.brandNameEn}.`;
+            const initials = article.authorName
+              .trim()
+              .split(/\s+/)
+              .map((p) => p[0])
+              .slice(0, 2)
+              .join('')
+              .toUpperCase();
+
+            return (
+              <div className="border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#121722] p-5 flex flex-col sm:flex-row sm:items-start gap-4">
+                {!article.isSponsored && (
+                  <Link
+                    to={`/author/${authorSlug}`}
+                    aria-label={article.authorName}
+                    className="shrink-0 w-14 h-14 bg-[#b91c1c] text-white font-editorial text-lg font-bold flex items-center justify-center border border-neutral-900 dark:border-neutral-200 hover:opacity-90 transition-opacity"
+                  >
+                    {article.authorAvatar || resolvedProfile?.avatarUrl ? (
+                      <EditorialImage
+                        src={article.authorAvatar || resolvedProfile?.avatarUrl || ''}
+                        alt={article.authorName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      initials
+                    )}
+                  </Link>
+                )}
+                <div className="flex-1 space-y-1.5 min-w-0">
+                  <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+                    {article.isSponsored
+                      ? lang === 'hi'
+                        ? 'व्यावसायिक पार्टनर विवरण'
+                        : 'Commercial Partner Attribution'
+                      : lang === 'hi'
+                        ? 'रिपोर्टर परिचय'
+                        : 'About the Correspondent'}
+                  </p>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    {article.isSponsored && article.sponsorName ? (
+                      <p className="font-editorial text-lg font-bold text-neutral-950 dark:text-white">
+                        {article.sponsorName}
+                      </p>
+                    ) : (
+                      <Link
+                        to={`/author/${authorSlug}`}
+                        className="font-editorial text-lg font-bold text-neutral-950 dark:text-white hover:text-[#b91c1c] dark:hover:text-red-400 hover:underline"
+                      >
+                        {article.authorName}
+                      </Link>
+                    )}
+                    {!article.isSponsored && (
+                      <Link
+                        to={`/author/${authorSlug}`}
+                        className="text-xs font-semibold text-[#b91c1c] dark:text-red-400 hover:underline"
+                      >
+                        {lang === 'hi' ? 'प्रोफ़ाइल और सभी रिपोर्ट देखें →' : 'View profile & all stories →'}
+                      </Link>
+                    )}
+                  </div>
+                  {!article.isSponsored && (
+                    <p className="text-xs font-medium text-neutral-600 dark:text-neutral-300">
+                      {lang === 'hi'
+                        ? article.authorRoleHi || resolvedProfile?.roleHi || article.authorRole
+                        : article.authorRole}
+                      {resolvedProfile?.location ? ` · ${resolvedProfile.location}` : ''}
+                    </p>
+                  )}
+                  <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                    {authorBio}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Dynamic Related Stories Grid (Category & Tag String Matching) */}
+          <RelatedStories
+            currentArticle={article}
+            initialRelated={related}
+            limit={4}
+            variant="grid"
+          />
 
           {/* Comments & Community Discussion */}
           <section id="comments" aria-labelledby="comments-heading" className="pt-6 border-t border-neutral-200 dark:border-neutral-800 space-y-6 no-print">
@@ -776,30 +864,12 @@ export function ArticlePage() {
         <aside className="lg:col-span-4 space-y-8 no-print">
           <AdSlot placement="article_sidebar" categorySlug={article.categorySlug} />
 
-          {related.length > 0 && (
-            <div className="border-t border-neutral-200 dark:border-neutral-800 pt-5 space-y-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-                {lang === 'hi' ? 'संबंधित समाचार' : 'Related Coverage'}
-              </h2>
-              <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
-                {related.map((item) => (
-                  <Link
-                    key={item.id}
-                    to={`/news/${item.categorySlug}/${item.slug}`}
-                    className="py-3.5 first:pt-0 block group space-y-1"
-                  >
-                    <p className="text-xs font-semibold text-[#b91c1c] dark:text-red-400">
-                      {getCategoryLabel(categories, item.categorySlug, lang)}
-                    </p>
-                    <p className="font-editorial text-base font-bold leading-snug text-neutral-900 dark:text-neutral-100 group-hover:text-[#b91c1c] dark:group-hover:text-red-400">
-                      {lang === 'hi' ? item.titleHi : item.titleEn}
-                    </p>
-                  </Link>
-                ))}
-              </div>
-              <AdSlot placement="article_related_section" categorySlug={article.categorySlug} />
-            </div>
-          )}
+          <RelatedStories
+            currentArticle={article}
+            initialRelated={related}
+            limit={4}
+            variant="sidebar"
+          />
 
           <div className="border-t border-neutral-200 dark:border-neutral-800 pt-5 space-y-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">

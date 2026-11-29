@@ -47,6 +47,16 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.match(rules, /match \/ad_campaigns\/\{campaignId\}[\s\S]*incoming\(\)\.approvalStatus == 'pending'[\s\S]*incoming\(\)\.campaignStatus == 'pending_approval'/);
   assert.match(rules, /match \/ad_events\/\{eventId\}[\s\S]*allow update, delete: if false;/);
   assert.match(rules, /match \/ad_settings\/\{docId\}[\s\S]*isValidAdSettings\(incoming\(\)\) && isAdmin\(\)/);
+
+  // 11. Inactive categories, inactive videos, inactive breaking news, and on-hold live updates hidden from public reads
+  assert.match(rules, /match \/categories\/\{categoryId\}[\s\S]*existing\(\)\.active == true\) \|\| isAdmin\(\)/);
+  assert.match(rules, /match \/videos\/\{videoId\}[\s\S]*existing\(\)\.active == true\) \|\| isAdmin\(\)/);
+  assert.match(rules, /match \/breaking_news\/\{itemId\}[\s\S]*existing\(\)\.active == true \|\| isAdmin\(\)/);
+  assert.match(rules, /match \/updates\/\{updateId\}[\s\S]*existing\(\)\.onHold == false\) \|\| isAdmin\(\)/);
+
+  // 12. Extended author metadata allowed in Article validation
+  assert.match(rules, /'authorSlug'/);
+  assert.match(rules, /'authorBioHi'/);
 });
 
 test('every collection in firebase-blueprint.json has a corresponding match block in firestore.rules', () => {

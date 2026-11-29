@@ -1,18 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildAuthorProfileJsonLd,
+  buildAuthorProfiles,
   buildBreadcrumbJsonLd,
   buildNewsArticleJsonLd,
   canTransitionArticleStatus,
   estimateReadingTime,
+  findAuthorBySlug,
+  findRelatedArticles,
   formatDuration,
   generateSlug,
   getActiveBreakingNews,
+  getAuthorSlug,
   moderateCommentContent,
   sanitizeSafeUrl,
   searchArticles,
 } from './editorial';
-import type { Article, BreakingNewsItem } from '../types/news';
+import type { Article, AuthorProfile, BreakingNewsItem } from '../types/news';
 
 const SAMPLE_ARTICLES: Article[] = [
   {
@@ -218,3 +223,69 @@ test('formatDuration formats seconds into mm:ss and hh:mm:ss', () => {
   assert.equal(formatDuration(95), '1:35');
   assert.equal(formatDuration(3665), '1:01:05');
 });
+
+test('findRelatedArticles ranks same-category and matching-tag published stories and excludes drafts/self', () => {
+  const pool: Article[] = [
+    ...SAMPLE_ARTICLES,
+    {
+      ...SAMPLE_ARTICLES[0],
+      id: 'art-3',
+      slug: 'vande-bharat-railway-corridor-patna',
+      titleEn: 'Vande Bharat Railway Corridor Expansion in Bihar',
+      categorySlug: 'bihar-news',
+      subcategorySlug: 'india-news',
+      tags: ['railway', 'infrastructure', 'patna'],
+      status: 'published',
+      publishedAt: '2026-11-28T05:00:00.000Z',
+    },
+    {
+      ...SAMPLE_ARTICLES[0],
+      id: 'art-4',
+      slug: 'cricket-match-result',
+      titleEn: 'India Wins Test Cricket Match',
+      categorySlug: 'cricket',
+      subcategorySlug: 'sports-news',
+      tags: ['cricket', 'sports'],
+      status: 'published',
+      publishedAt: '2026-11-28T07:00:00.000Z',
+    },
+  ];
+
+  const matches = findRelatedArticles(pool[0], pool, 4);
+  assert.equal(matches.some((m) => m.article.id === 'art-1'), false, 'must exclude current article');
+  assert.equal(matches.some((m) => m.article.id === 'art-2'), false, 'must exclude unpublished drafts');
+  assert.equal(matches[0].article.id, 'art-3', 'tag + desk match must rank above unrelated cricket story');
+  assert.ok(matches[0].matchedTags.includes('railway'));
+});
+
+test('buildAuthorProfiles and findAuthorBySlug resolve contributor metadata and stats', () => {
+  const seedAuthors: AuthorProfile[] = [
+    {
+      id: 'auth-1',
+      slug: 'ananya-deshmukh',
+      name: 'Ananya Deshmukh',
+      roleEn: 'Chief Political Correspondent',
+      roleHi: 'मुख्य राजनीतिक संवाददाता',
+      bioEn: 'Covers Parliament and national policy.',
+      bioHi: 'संसद और राष्ट्रीय नीति की रिपोर्टिंग।',
+      location: 'New Delhi',
+      expertise: ['Parliament', 'Policy'],
+    },
+  ];
+
+  assert.equal(getAuthorSlug(SAMPLE_ARTICLES[0]), 'ananya-deshmukh');
+  const profiles = buildAuthorProfiles(SAMPLE_ARTICLES, seedAuthors);
+  assert.equal(profiles.length, 1);
+  assert.equal(profiles[0].articleCount, 1);
+  assert.equal(profiles[0].totalViews, 4200);
+
+  const resolved = findAuthorBySlug('ananya-deshmukh', SAMPLE_ARTICLES, seedAuthors);
+  assert.ok(resolved);
+  assert.equal(resolved.author.name, 'Ananya Deshmukh');
+  assert.equal(resolved.articles.length, 1);
+
+  const profileJsonLd = buildAuthorProfileJsonLd(resolved.author, 'https://samacharsetu.in/', 'en');
+  assert.equal(profileJsonLd['@type'], 'ProfilePage');
+  assert.equal(profileJsonLd.mainEntity.url, 'https://samacharsetu.in/author/ananya-deshmukh');
+});
+

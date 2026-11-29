@@ -1,23 +1,15 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
+import compression from 'compression';
+import cors from 'cors';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { createServer as createViteServer } from 'vite';
+import helmet from 'helmet';
 import {
-  DEFAULT_ACTIVITY_LOGS,
-  DEFAULT_ARTICLES,
-  DEFAULT_BREAKING_NEWS,
-  DEFAULT_CATEGORIES,
-  DEFAULT_CMS_USERS,
-  DEFAULT_COMMENTS,
-  DEFAULT_GALLERIES,
-  DEFAULT_LIVE_EVENTS,
-  DEFAULT_MEDIA_ASSETS,
-  DEFAULT_REDIRECTS,
+  DEFAULT_AUTHORS,
   DEFAULT_ROLES,
-  DEFAULT_SITE_SETTINGS,
-  DEFAULT_VIDEOS,
   TRENDING_SEARCH_KEYWORDS,
 } from './src/data/seedData.ts';
 import {
@@ -29,7 +21,10 @@ import {
 } from './src/lib/access-control.ts';
 import { isAdDeliverable } from './src/lib/ad-engine.ts';
 import {
+  buildAuthorProfiles,
   estimateReadingTime,
+  findAuthorBySlug,
+  findRelatedArticles,
   generateSlug,
   getActiveBreakingNews,
   moderateCommentContent,
@@ -47,41 +42,36 @@ import {
   registerAmsRoutes,
   saveAmsStateToDisk,
   syncCampaignSchedules,
+  type AmsState,
 } from './server/ams.ts';
+import {
+  checkDataDirWritable,
+  hasPersistedAdminCredentials,
+  loadCmsStoreFromDisk,
+  saveCmsStoreToDisk,
+  type CmsUserRecord,
+  type RuntimeCmsStore,
+} from './server/cms-store.ts';
+import { validateEnvironment, type AppEnvConfig } from './server/env.ts';
 import type {
   AccessLevel,
-  ActivityLog,
   Article,
   ArticleStatus,
   BreakingNewsItem,
   Category,
   CmsUserAccess,
   CommentItem,
-  GalleryItem,
   LiveEvent,
   LiveUpdate,
   MediaAsset,
   PermissionKey,
   RedirectRule,
-  SiteSettings,
   VideoItem,
 } from './src/types/news.ts';
 
 dotenv.config();
 
-const PORT = Number(process.env.PORT || 3000);
-const IS_PROD = process.env.NODE_ENV === 'production';
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-
-interface StoredHash {
-  salt: string;
-  derivedHex: string;
-  claimedBy: string;
-}
-
-interface CmsUserRecord extends CmsUserAccess {
-  passcodeHash?: { salt: string; derivedHex: string };
-}
+const APP_VERSION = '1.2.0';
 
 interface ResolvedAdminSession {
   token: string;
@@ -94,35 +84,26 @@ interface ResolvedAdminSession {
   expiresAt: number;
 }
 
-type AuthedRequest = Request & { adminSession?: ResolvedAdminSession };
-
-// --- Persistent AMS State (disk-backed atomic JSON + real recorded ad_events) ---
-const amsState = loadAmsStateFromDisk();
-
-// --- Editorial Server State (hydrated with bilingual seed catalog & synced with CMS + Firestore) ---
-const store = {
-  articles: structuredClone(DEFAULT_ARTICLES) as Article[],
-  categories: structuredClone(DEFAULT_CATEGORIES) as Category[],
-  breakingNews: structuredClone(DEFAULT_BREAKING_NEWS) as BreakingNewsItem[],
-  liveEvents: structuredClone(DEFAULT_LIVE_EVENTS) as LiveEvent[],
-  videos: structuredClone(DEFAULT_VIDEOS) as VideoItem[],
-  galleries: structuredClone(DEFAULT_GALLERIES) as GalleryItem[],
-  comments: structuredClone(DEFAULT_COMMENTS) as CommentItem[],
-  ads: amsState.ads,
-  media: structuredClone(DEFAULT_MEDIA_ASSETS) as MediaAsset[],
-  redirects: structuredClone(DEFAULT_REDIRECTS) as RedirectRule[],
-  activityLogs: structuredClone(DEFAULT_ACTIVITY_LOGS) as ActivityLog[],
-  settings: structuredClone(DEFAULT_SITE_SETTINGS) as SiteSettings,
-  cmsUsers: structuredClone(DEFAULT_CMS_USERS) as CmsUserRecord[],
-  searchQueries: new Map<string, number>([
-    ['Parliament Bill', 184],
-    ['Railway Recruitment', 246],
-    ['Vande Bharat Sleeper', 142],
-    ['Pink Ball Test', 219],
-    ['RBI UPI', 98],
-  ]),
-  pageViews: 148290,
+type AuthedRequest = Request & {
+  adminSession?: ResolvedAdminSession;
+  requestId?: string;
 };
+
+export interface CreatePortalAppOptions {
+  env?: Record<string, string | undefined>;
+  disableVite?: boolean;
+  disableSchedulerInterval?: boolean;
+  quietLogs?: boolean;
+}
+
+export interface PortalAppInstance {
+  app: express.Express;
+  config: AppEnvConfig;
+  store: RuntimeCmsStore;
+  amsState: AmsState;
+  processScheduledArticles: () => { publishedArticlesCount: number; campaignsUpdated: boolean };
+  cleanup: () => void;
+}
 
 function toPublicUserAccess(user: CmsUserRecord): CmsUserAccess {
   return {
@@ -142,10 +123,6 @@ function toPublicUserAccess(user: CmsUserRecord): CmsUserAccess {
   };
 }
 
-// --- Multi-User Editorial Authentication (scrypt + timing-safe compare + in-memory HMAC Bearer sessions) ---
-let claimedAdminHash: StoredHash | null = null;
-const activeSessions = new Map<string, { userId: string; email: string; expiresAt: number }>();
-
 function hashPasscode(passcode: string, salt?: string): { salt: string; derivedHex: string } {
   const actualSalt = salt || crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(passcode, actualSalt, 64).toString('hex');
@@ -159,185 +136,422 @@ function verifyPasscode(passcode: string, expected: { salt: string; derivedHex: 
   return crypto.timingSafeEqual(candidate, target);
 }
 
-function verifyEnvPasscode(input: string, envPasscode: string): boolean {
+function verifyTimingSafeSecret(input: string, expected: string): boolean {
   const a = crypto.createHash('sha256').update(input).digest();
-  const b = crypto.createHash('sha256').update(envPasscode).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
   return crypto.timingSafeEqual(a, b);
 }
 
-function revokeUserSessions(userId: string) {
-  for (const [token, sess] of activeSessions.entries()) {
-    if (sess.userId === userId) {
-      activeSessions.delete(token);
+function readCookieValue(req: Request, name: string): string | null {
+  const cookieHeader = req.headers.cookie;
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name && v.length > 0) {
+      try {
+        return decodeURIComponent(v.join('='));
+      } catch {
+        return null;
+      }
     }
   }
+  return null;
 }
 
-function issueSessionToken(user: CmsUserRecord): string {
-  const raw = crypto.randomBytes(24).toString('hex');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(raw).digest('hex');
-  const token = `${raw}.${sig}`;
-  activeSessions.set(token, {
-    userId: user.id,
-    email: user.email,
-    expiresAt: Date.now() + 1000 * 60 * 60 * 12,
+function setCmsSessionCookie(req: Request, res: Response, token: string, maxAgeSeconds: number, isProd: boolean) {
+  const isHttps =
+    req.secure ||
+    String(req.headers['x-forwarded-proto'] || '').includes('https') ||
+    isProd;
+  const parts = [
+    `ss_cms_session=${encodeURIComponent(token)}`,
+    'Path=/api/v1',
+    'HttpOnly',
+    `Max-Age=${maxAgeSeconds}`,
+    isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax',
+  ];
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+export async function createPortalApp(options: CreatePortalAppOptions = {}): Promise<PortalAppInstance> {
+  const sourceEnv = options.env || process.env;
+  const provisionalDataDir = sourceEnv.DATA_DIR?.trim()
+    ? path.resolve(sourceEnv.DATA_DIR.trim())
+    : path.resolve(process.cwd(), '.data');
+  const persistedAdminExists = hasPersistedAdminCredentials(provisionalDataDir);
+
+  const envCheck = validateEnvironment(sourceEnv, {
+    hasPersistedAdmin: persistedAdminExists,
   });
-  return token;
-}
 
-function getSessionFromHeader(req: Request): ResolvedAdminSession | null {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return null;
-  const token = header.slice('Bearer '.length).trim();
-  const session = activeSessions.get(token);
-  if (!session) return null;
-  if (session.expiresAt < Date.now()) {
-    activeSessions.delete(token);
-    return null;
+  for (const warning of envCheck.warnings) {
+    if (!options.quietLogs && !envCheck.config.isTest) {
+      console.warn(`[env:warn] ${warning}`);
+    }
   }
-  // Always resolve live user record so suspension or permission revocation applies immediately
-  const liveUser = store.cmsUsers.find((u) => u.id === session.userId);
-  if (!liveUser || liveUser.status !== 'active') {
-    activeSessions.delete(token);
-    return null;
+
+  if (!envCheck.ok) {
+    throw new Error(`Invalid server environment configuration:\n- ${envCheck.errors.join('\n- ')}`);
   }
-  return {
-    token,
-    userId: liveUser.id,
-    name: liveUser.name,
-    email: liveUser.email,
-    accessLevel: liveUser.accessLevel,
-    permissions: resolveEffectivePermissions(liveUser),
-    allowedCategories: [...liveUser.allowedCategories],
-    expiresAt: session.expiresAt,
+
+  const config = envCheck.config;
+  const PORT = config.port;
+  const IS_PROD = config.isProd;
+  const SESSION_SECRET = config.sessionSecret;
+
+  // --- Persistent Disk-Backed AMS & CMS State ---
+  const amsState = loadAmsStateFromDisk(config.dataDir);
+  const { store } = loadCmsStoreFromDisk(config.dataDir);
+  const activeSessions = store.sessions;
+
+  const persistCms = () => {
+    saveCmsStoreToDisk(store, config.dataDir);
   };
-}
 
-function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-  const session = getSessionFromHeader(req);
-  if (!session) {
-    return res.status(401).json({ error: 'Authentication required for editorial CMS access.' });
+  const persistAms = () => {
+    saveAmsStateToDisk(amsState, config.dataDir);
+  };
+
+  function revokeUserSessions(userId: string) {
+    for (const [token, sess] of activeSessions.entries()) {
+      if (sess.userId === userId) {
+        activeSessions.delete(token);
+      }
+    }
   }
-  (req as AuthedRequest).adminSession = session;
-  next();
-}
 
-function requirePermission(...anyOf: PermissionKey[]) {
-  return (req: Request, res: Response, next: NextFunction) => {
+  function issueSessionToken(user: CmsUserRecord, req?: Request, res?: Response): string {
+    const raw = crypto.randomBytes(24).toString('hex');
+    const sig = crypto.createHmac('sha256', SESSION_SECRET).update(raw).digest('hex');
+    const token = `${raw}.${sig}`;
+    activeSessions.set(token, {
+      userId: user.id,
+      email: user.email,
+      expiresAt: Date.now() + 1000 * 60 * 60 * 12,
+    });
+    if (req && res) {
+      setCmsSessionCookie(req, res, token, 60 * 60 * 12, IS_PROD);
+    }
+    return token;
+  }
+
+  function extractCmsToken(req: Request): { token: string; source: 'bearer' | 'cookie' } | null {
+    const header = req.headers.authorization;
+    if (header && header.startsWith('Bearer ')) {
+      return { token: header.slice('Bearer '.length).trim(), source: 'bearer' };
+    }
+    const cookieToken = readCookieValue(req, 'ss_cms_session');
+    if (cookieToken) {
+      return { token: cookieToken, source: 'cookie' };
+    }
+    return null;
+  }
+
+  function getSessionFromHeader(req: Request): ResolvedAdminSession | null {
+    const extracted = extractCmsToken(req);
+    if (!extracted) return null;
+
+    // Cross-site request forgery protection when relying on cookie auth for state-changing requests
+    if (
+      extracted.source === 'cookie' &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())
+    ) {
+      const origin = req.headers.origin;
+      const requestedWith = req.headers['x-requested-with'];
+      if (origin && config.corsOrigins.length > 0 && !config.corsOrigins.includes(origin) && !requestedWith) {
+        return null;
+      }
+    }
+
+    const session = activeSessions.get(extracted.token);
+    if (!session) return null;
+    if (session.expiresAt < Date.now()) {
+      activeSessions.delete(extracted.token);
+      return null;
+    }
+    // Always resolve live user record so suspension or permission revocation applies immediately
+    const liveUser = store.cmsUsers.find((u) => u.id === session.userId);
+    if (!liveUser || liveUser.status !== 'active') {
+      activeSessions.delete(extracted.token);
+      return null;
+    }
+    return {
+      token: extracted.token,
+      userId: liveUser.id,
+      name: liveUser.name,
+      email: liveUser.email,
+      accessLevel: liveUser.accessLevel,
+      permissions: resolveEffectivePermissions(liveUser),
+      allowedCategories: [...liveUser.allowedCategories],
+      expiresAt: session.expiresAt,
+    };
+  }
+
+  function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
     const session = getSessionFromHeader(req);
     if (!session) {
       return res.status(401).json({ error: 'Authentication required for editorial CMS access.' });
     }
     (req as AuthedRequest).adminSession = session;
-    if (anyOf.length > 0 && !anyOf.some((perm) => session.permissions.includes(perm))) {
-      return res.status(403).json({
-        error: `Access denied. Required permission: ${anyOf.join(' or ')}.`,
-      });
-    }
     next();
-  };
-}
+  }
 
-// --- Simple Sliding-Window Rate Limiter ---
-const rateBuckets = new Map<string, { count: number; resetAt: number }>();
-function rateLimit(maxRequests: number, windowMs: number) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    const key = `${req.ip || 'local'}:${req.path}`;
+  function requirePermission(...anyOf: PermissionKey[]) {
+    return (req: Request, res: Response, next: NextFunction) => {
+      const session = getSessionFromHeader(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Authentication required for editorial CMS access.' });
+      }
+      (req as AuthedRequest).adminSession = session;
+      if (anyOf.length > 0 && !anyOf.some((perm) => session.permissions.includes(perm))) {
+        return res.status(403).json({
+          error: `Access denied. Required permission: ${anyOf.join(' or ')}.`,
+        });
+      }
+      next();
+    };
+  }
+
+  // --- Bounded Sliding-Window Rate Limiter & Login Failure Throttling ---
+  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
+
+  function pruneMap<T extends { resetAt?: number; lockedUntil?: number }>(map: Map<string, T>, now: number) {
+    if (map.size <= 500) return;
+    for (const [k, v] of map.entries()) {
+      const expiry = v.resetAt ?? v.lockedUntil ?? 0;
+      if (expiry <= now) map.delete(k);
+    }
+  }
+
+  function rateLimit(maxRequests: number, windowMs: number) {
+    return (req: Request, res: Response, next: NextFunction) => {
+      const key = `${req.ip || 'local'}:${req.path}`;
+      const now = Date.now();
+      pruneMap(rateBuckets, now);
+      const bucket = rateBuckets.get(key);
+      if (!bucket || bucket.resetAt <= now) {
+        rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+        return next();
+      }
+      if (bucket.count >= maxRequests) {
+        return res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
+      }
+      bucket.count += 1;
+      next();
+    };
+  }
+
+  function isLoginLocked(key: string): boolean {
     const now = Date.now();
-    const bucket = rateBuckets.get(key);
-    if (!bucket || bucket.resetAt <= now) {
-      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-      return next();
+    pruneMap(loginFailures, now);
+    const entry = loginFailures.get(key);
+    if (!entry) return false;
+    if (entry.lockedUntil > now) return true;
+    if (entry.lockedUntil > 0 && entry.lockedUntil <= now) {
+      loginFailures.delete(key);
     }
-    if (bucket.count >= maxRequests) {
-      return res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
-    }
-    bucket.count += 1;
-    next();
-  };
-}
-
-// --- Real-Time SSE Clients (Breaking News & Live Blog Broadcasts) ---
-const sseClients = new Set<Response>();
-function broadcastEvent(event: string, payload: unknown) {
-  const data = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const client of sseClients) {
-    try {
-      client.write(data);
-    } catch {
-      sseClients.delete(client);
-    }
+    return false;
   }
-}
 
-function recordAudit(actorEmail: string, action: string, entityType: string, entityId: string, summary: string) {
-  store.activityLogs.unshift({
-    id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    actorEmail,
-    action,
-    entityType,
-    entityId,
-    summary: summary.slice(0, 300),
-    createdAt: new Date().toISOString(),
-  });
-  if (store.activityLogs.length > 150) {
-    store.activityLogs.length = 150;
+  function recordLoginFailure(key: string) {
+    const now = Date.now();
+    const current = loginFailures.get(key) || { count: 0, lockedUntil: 0 };
+    current.count += 1;
+    if (current.count >= 10) {
+      current.lockedUntil = now + 15 * 60_000;
+    }
+    loginFailures.set(key, current);
   }
-}
 
-// --- Scheduled Publishing Background Worker (runs every 30s) ---
-function processScheduledArticles() {
-  const nowMs = Date.now();
-  let publishedAny = false;
-  for (const article of store.articles) {
-    if (article.status === 'scheduled' && article.scheduledAt) {
-      const schedMs = Date.parse(article.scheduledAt);
-      if (!Number.isNaN(schedMs) && schedMs <= nowMs) {
-        article.status = 'published';
-        article.publishedAt = new Date().toISOString();
-        article.updatedAt = article.publishedAt;
-        publishedAny = true;
-        recordAudit(
-          'scheduler@samacharsetu.in',
-          'SCHEDULED_PUBLISHED',
-          'article',
-          article.id,
-          `Auto-published scheduled article: ${article.titleEn}`
-        );
+  function clearLoginFailures(key: string) {
+    loginFailures.delete(key);
+  }
+
+  // --- Real-Time SSE Clients (Breaking News & Live Blog Broadcasts) ---
+  const sseClients = new Set<Response>();
+  const sseTimers = new Set<NodeJS.Timeout>();
+
+  function broadcastEvent(event: string, payload: unknown) {
+    const data = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+    for (const client of sseClients) {
+      try {
+        client.write(data);
+      } catch {
+        sseClients.delete(client);
       }
     }
   }
-  if (syncCampaignSchedules(amsState)) {
-    saveAmsStateToDisk(amsState);
-    publishedAny = true;
-  }
-  if (publishedAny) {
-    broadcastEvent('catalog_updated', { updatedAt: new Date().toISOString() });
-  }
-}
-setInterval(processScheduledArticles, 30_000).unref();
 
-function getRequestOrigin(req: Request): string {
-  if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
-    return process.env.APP_URL.replace(/\/$/, '');
+  function recordAudit(actorEmail: string, action: string, entityType: string, entityId: string, summary: string) {
+    store.activityLogs.unshift({
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      actorEmail,
+      action,
+      entityType,
+      entityId,
+      summary: summary.slice(0, 300),
+      createdAt: new Date().toISOString(),
+    });
+    if (store.activityLogs.length > 200) {
+      store.activityLogs.length = 200;
+    }
+    persistCms();
   }
-  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
-  const host = (req.headers['x-forwarded-host'] as string) || req.headers.host || `localhost:${PORT}`;
-  return `${proto}://${host}`;
-}
 
-async function startServer() {
+  // --- Persistent & Idempotent Scheduled Publishing Worker ---
+  let schedulerRunning = false;
+  function processScheduledArticles(): { publishedArticlesCount: number; campaignsUpdated: boolean } {
+    if (schedulerRunning) {
+      return { publishedArticlesCount: 0, campaignsUpdated: false };
+    }
+    schedulerRunning = true;
+    try {
+      const nowMs = Date.now();
+      let publishedArticlesCount = 0;
+      for (const article of store.articles) {
+        if (article.status === 'scheduled' && article.scheduledAt) {
+          const schedMs = Date.parse(article.scheduledAt);
+          if (!Number.isNaN(schedMs) && schedMs <= nowMs) {
+            article.status = 'published';
+            article.publishedAt = new Date(nowMs).toISOString();
+            article.updatedAt = article.publishedAt;
+            publishedArticlesCount += 1;
+            store.activityLogs.unshift({
+              id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              actorEmail: 'scheduler@samacharsetu.in',
+              action: 'SCHEDULED_PUBLISHED',
+              entityType: 'article',
+              entityId: article.id,
+              summary: `Auto-published scheduled article: ${article.titleEn}`.slice(0, 300),
+              createdAt: article.publishedAt,
+            });
+          }
+        }
+      }
+      if (publishedArticlesCount > 0) {
+        if (store.activityLogs.length > 200) store.activityLogs.length = 200;
+        persistCms();
+      }
+      const campaignsUpdated = syncCampaignSchedules(amsState, nowMs);
+      if (campaignsUpdated) {
+        persistAms();
+      }
+      if (publishedArticlesCount > 0 || campaignsUpdated) {
+        broadcastEvent('catalog_updated', { updatedAt: new Date(nowMs).toISOString() });
+      }
+      return { publishedArticlesCount, campaignsUpdated };
+    } finally {
+      schedulerRunning = false;
+    }
+  }
+
+  let schedulerInterval: NodeJS.Timeout | null = null;
+  if (!options.disableSchedulerInterval) {
+    schedulerInterval = setInterval(() => {
+      try {
+        processScheduledArticles();
+      } catch (err) {
+        if (!options.quietLogs) {
+          console.error('[scheduler:error]', err instanceof Error ? err.message : String(err));
+        }
+      }
+    }, 30_000);
+    schedulerInterval.unref();
+  }
+
+  function getRequestOrigin(req: Request): string {
+    if (IS_PROD && config.appUrl) {
+      return config.appUrl.replace(/\/$/, '');
+    }
+    if (sourceEnv.APP_URL && sourceEnv.APP_URL !== 'MY_APP_URL' && sourceEnv.APP_URL.startsWith('http')) {
+      return sourceEnv.APP_URL.replace(/\/$/, '');
+    }
+    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
+    const host = (req.headers['x-forwarded-host'] as string) || req.headers.host || `localhost:${PORT}`;
+    return `${proto}://${host}`;
+  }
+
   const app = express();
-  app.set('trust proxy', 1);
-  app.use(express.json({ limit: '2mb' }));
+  app.set('trust proxy', config.trustProxy);
+  app.disable('x-powered-by');
 
-  // Security headers (iframe-safe for AI Studio preview)
+  // Request ID & structured request logging (redacting secrets/tokens)
+  app.use((req, res, next) => {
+    const incomingId = typeof req.headers['x-request-id'] === 'string'
+      ? req.headers['x-request-id'].replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64)
+      : '';
+    const requestId = incomingId || crypto.randomUUID();
+    (req as AuthedRequest).requestId = requestId;
+    res.setHeader('X-Request-Id', requestId);
+
+    // Request timeout protection (exempt SSE stream)
+    if (req.path !== '/api/v1/events/stream') {
+      req.setTimeout(30_000);
+    }
+
+    const startedAt = Date.now();
+    res.on('finish', () => {
+      if (options.quietLogs || config.isTest) return;
+      if (req.path.startsWith('/api/')) {
+        const durationMs = Date.now() - startedAt;
+        console.log(
+          JSON.stringify({
+            level: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
+            requestId,
+            method: req.method,
+            path: req.path,
+            status: res.statusCode,
+            durationMs,
+          })
+        );
+      }
+    });
+    next();
+  });
+
+  // Security headers via Helmet (iframe-safe & compatible with YouTube embeds / AdSense / Firebase)
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: false,
+      frameguard: false,
+      hsts: IS_PROD ? { maxAge: 15552000, includeSubDomains: true } : false,
+    })
+  );
   app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
+
+  // CORS allowlist
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        if (!IS_PROD) return callback(null, true);
+        if (config.corsOrigins.includes(origin)) return callback(null, true);
+        return callback(null, false);
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Cron-Secret', 'X-Request-Id'],
+    })
+  );
+
+  // Response compression (skip SSE stream so events flush immediately)
+  app.use(
+    compression({
+      filter(req, res) {
+        if (req.path === '/api/v1/events/stream') return false;
+        return compression.filter(req, res);
+      },
+    })
+  );
+
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '2mb' }));
 
   // Dynamic Redirect Middleware (301/302 for renamed article slugs)
   app.use((req, res, next) => {
@@ -373,15 +587,60 @@ async function startServer() {
       .send(generateImageSitemapXml(getRequestOrigin(req), store.articles));
   });
 
-  // --- Health & OpenAPI Documentation ---
+  // --- Health, Readiness & Cron Scheduling Endpoints ---
   app.get('/api/v1/health', (_req, res) => {
+    const storage = checkDataDirWritable(config.dataDir);
     res.json({
-      status: 'ok',
+      status: storage.ok ? 'ok' : 'degraded',
       service: store.settings.brandNameEn,
+      version: APP_VERSION,
+      environment: config.nodeEnv,
+      persistence: {
+        status: storage.ok ? 'ok' : 'degraded',
+        cmsStore: 'ready',
+        amsStore: 'ready',
+      },
+      firebaseConfigured: config.firebaseConfigPresent,
       publishedArticles: store.articles.filter((a) => a.status === 'published').length,
-      categories: store.categories.length,
-      liveEvents: store.liveEvents.length,
+      categories: store.categories.filter((c) => c.active !== false).length,
+      liveEvents: store.liveEvents.filter((e) => e.status !== 'on_hold').length,
       uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/v1/ready', (_req, res) => {
+    const storage = checkDataDirWritable(config.dataDir);
+    const distBuilt = !IS_PROD || fs.existsSync(path.resolve(process.cwd(), 'dist', 'index.html'));
+    const ready = storage.ok && distBuilt;
+    res.status(ready ? 200 : 503).json({
+      ready,
+      checks: {
+        storage: storage.ok,
+        frontendBundle: distBuilt,
+      },
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.post('/api/v1/cron/publish-scheduled', rateLimit(30, 60_000), (req, res) => {
+    const cronHeader = typeof req.headers['x-cron-secret'] === 'string' ? req.headers['x-cron-secret'].trim() : '';
+    const cronAuthorized = Boolean(
+      config.cronSecret && cronHeader && verifyTimingSafeSecret(cronHeader, config.cronSecret)
+    );
+    const adminSession = getSessionFromHeader(req);
+    const adminAuthorized = Boolean(adminSession && adminSession.permissions.includes('articles.publish'));
+
+    if (!cronAuthorized && !adminAuthorized) {
+      return res.status(401).json({
+        error: 'Unauthorized. Provide a valid X-Cron-Secret header or authenticated editorial publish token.',
+      });
+    }
+
+    const result = processScheduledArticles();
+    res.json({
+      ok: true,
+      ...result,
       timestamp: new Date().toISOString(),
     });
   });
@@ -392,16 +651,21 @@ async function startServer() {
       openapi: '3.0.3',
       info: {
         title: `${store.settings.brandNameEn} News Portal REST API`,
-        version: '1.0.0',
-        description: 'Documented REST API for bilingual Hindi/English news, categories, live blogs, videos, photo stories, search, and protected CMS operations.',
+        version: APP_VERSION,
+        description: 'Documented REST API for bilingual Hindi/English news, categories, contributors, related stories, live blogs, videos, photo stories, search, AMS, and protected CMS operations.',
       },
       servers: [{ url: `${origin}/api/v1` }],
       paths: {
+        '/health': { get: { summary: 'Service health check with persistence status' } },
+        '/ready': { get: { summary: 'Production readiness probe' } },
         '/news': { get: { summary: 'List published news articles with pagination & filters' } },
         '/news/latest': { get: { summary: 'Get latest published news articles' } },
         '/news/trending': { get: { summary: 'Get trending & most-read news articles' } },
         '/news/featured': { get: { summary: 'Get featured lead stories' } },
         '/news/{slug}': { get: { summary: 'Get single article detail by slug, related articles, and approved comments' } },
+        '/news/{slug}/related': { get: { summary: 'Get dynamically matched related stories by category & tags' } },
+        '/authors': { get: { summary: 'List newsroom contributor profiles with readership stats' } },
+        '/authors/{slug}': { get: { summary: 'Get dedicated contributor profile and published articles' } },
         '/categories': { get: { summary: 'List all categories and regional state desks' } },
         '/categories/{slug}/news': { get: { summary: 'List news articles inside a category or state' } },
         '/breaking': { get: { summary: 'Get active non-expired priority breaking news' } },
@@ -412,16 +676,19 @@ async function startServer() {
         '/photos': { get: { summary: 'List photo galleries and full-screen visual stories' } },
         '/search': { get: { summary: 'Full-text bilingual search across articles, videos, and galleries' } },
         '/events/stream': { get: { summary: 'Server-Sent Events stream for real-time breaking & live blog updates' } },
-        '/admin/articles': { post: { summary: 'Create a new article (Bearer auth required)' } },
+        '/cron/publish-scheduled': { post: { summary: 'Trigger idempotent scheduled article & ad campaign publishing (Cron Secret or Admin)' } },
+        '/admin/articles': { post: { summary: 'Create a new article (Editorial auth required)' } },
       },
     });
   });
 
-  // --- SSE Real-Time Stream ---
+  // --- SSE Real-Time Stream (proxy-safe with X-Accel-Buffering: no) ---
   app.get('/api/v1/events/stream', (req, res) => {
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
+    req.setTimeout(0);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders();
     res.write(`event: connected\ndata: ${JSON.stringify({ status: 'live', time: new Date().toISOString() })}\n\n`);
     sseClients.add(res);
@@ -430,10 +697,15 @@ async function startServer() {
         res.write(': heartbeat\n\n');
       } catch {
         clearInterval(keepAlive);
+        sseTimers.delete(keepAlive);
+        sseClients.delete(res);
       }
-    }, 25000);
+    }, 25_000);
+    keepAlive.unref();
+    sseTimers.add(keepAlive);
     req.on('close', () => {
       clearInterval(keepAlive);
+      sseTimers.delete(keepAlive);
       sseClients.delete(res);
     });
   });
@@ -500,6 +772,21 @@ async function startServer() {
     res.json({ data });
   });
 
+  app.get('/api/v1/news/:slug/related', (req, res) => {
+    const article = store.articles.find(
+      (a) => a.slug === req.params.slug && a.status === 'published'
+    );
+    if (!article) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+    const limit = Math.min(12, Math.max(1, Number(req.query.limit || 4)));
+    const matches = findRelatedArticles(article, store.articles, limit);
+    res.json({
+      data: matches.map((m) => m.article),
+      matches,
+    });
+  });
+
   app.get('/api/v1/news/:slug', (req, res) => {
     const article = store.articles.find(
       (a) => a.slug === req.params.slug && a.status === 'published'
@@ -509,19 +796,25 @@ async function startServer() {
     }
     article.views += 1;
     store.pageViews += 1;
-    const related = store.articles
-      .filter(
-        (a) =>
-          a.status === 'published' &&
-          a.id !== article.id &&
-          (a.categorySlug === article.categorySlug ||
-            a.tags.some((t) => article.tags.includes(t)))
-      )
-      .slice(0, 4);
+    const relatedMatches = findRelatedArticles(article, store.articles, 4);
+    const related = relatedMatches.map((m) => m.article);
     const comments = store.comments.filter(
       (c) => c.articleId === article.id && c.status === 'approved'
     );
-    res.json({ data: article, related, comments });
+    res.json({ data: article, related, relatedMatches, comments });
+  });
+
+  app.get('/api/v1/authors', (_req, res) => {
+    const authors = buildAuthorProfiles(store.articles, DEFAULT_AUTHORS);
+    res.json({ data: authors });
+  });
+
+  app.get('/api/v1/authors/:slug', (req, res) => {
+    const resolved = findAuthorBySlug(req.params.slug, store.articles, DEFAULT_AUTHORS);
+    if (!resolved) {
+      return res.status(404).json({ error: 'Contributor profile not found' });
+    }
+    res.json(resolved);
   });
 
   app.get('/api/v1/categories', (_req, res) => {
@@ -662,6 +955,7 @@ async function startServer() {
       createdAt: new Date().toISOString(),
     };
     store.comments.unshift(item);
+    persistCms();
     res.status(201).json({
       data: item,
       message:
@@ -683,6 +977,7 @@ async function startServer() {
     } else {
       return res.status(400).json({ error: 'Invalid reaction action.' });
     }
+    persistCms();
     res.json({ data: comment });
   });
 
@@ -701,6 +996,7 @@ async function startServer() {
       createdAt: new Date().toISOString(),
     };
     comment.replies.push(reply);
+    persistCms();
     res.status(201).json({ data: comment });
   });
 
@@ -708,13 +1004,13 @@ async function startServer() {
     res.json({ data: store.settings });
   });
 
-  // --- Editorial Auth Endpoints (scrypt + First-Run Claim + Per-User Login + Bearer Sessions) ---
+  // --- Editorial Auth Endpoints (scrypt + Persistent Sessions + HttpOnly Cookie & Bearer Support) ---
   app.get('/api/v1/auth/admin-status', (req, res) => {
-    const envConfigured = Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length >= 4);
+    const envConfigured = Boolean(config.adminPasscode && config.adminPasscode.length >= 4);
     const session = getSessionFromHeader(req);
     res.json({
-      configured: envConfigured || Boolean(claimedAdminHash),
-      envLocked: envConfigured,
+      configured: envConfigured || Boolean(store.claimedAdminHash),
+      envLocked: envConfigured || IS_PROD,
       authenticated: Boolean(session),
       user: session
         ? {
@@ -731,8 +1027,13 @@ async function startServer() {
   });
 
   app.post('/api/v1/auth/claim-admin', rateLimit(10, 60_000), (req, res) => {
-    const envConfigured = Boolean(process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length >= 4);
-    if (envConfigured || claimedAdminHash) {
+    if (IS_PROD) {
+      return res.status(403).json({
+        error: 'Unauthenticated first-run admin claim is disabled in production. Configure ADMIN_PASSCODE in your hosting environment.',
+      });
+    }
+    const envConfigured = Boolean(config.adminPasscode && config.adminPasscode.length >= 4);
+    if (envConfigured || store.claimedAdminHash) {
       return res.status(409).json({ error: 'Editorial admin passcode is already configured. Please sign in.' });
     }
     const { passcode, email } = req.body || {};
@@ -744,7 +1045,7 @@ async function startServer() {
         ? email.trim().toLowerCase().slice(0, 120)
         : 'akinfotekind@gmail.com';
     const hashed = hashPasscode(passcode.trim());
-    claimedAdminHash = { ...hashed, claimedBy: adminEmail };
+    store.claimedAdminHash = { ...hashed, claimedBy: adminEmail };
 
     const now = new Date().toISOString();
     let adminUser = store.cmsUsers.find((u) => u.email.toLowerCase() === adminEmail);
@@ -773,7 +1074,7 @@ async function startServer() {
       adminUser.updatedAt = now;
     }
 
-    const token = issueSessionToken(adminUser);
+    const token = issueSessionToken(adminUser, req, res);
     const permissions = resolveEffectivePermissions(adminUser);
     recordAudit(adminUser.email, 'ADMIN_CLAIMED', 'auth', adminUser.id, 'Initialized first-run editorial CMS passcode');
     res.status(201).json({
@@ -797,7 +1098,14 @@ async function startServer() {
     }
     const cleanPasscode = passcode.trim();
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+    const throttleKey = `${req.ip || 'local'}:${normalizedEmail || 'default'}`;
+    if (isLoginLocked(throttleKey)) {
+      return res.status(429).json({
+        error: 'Too many failed login attempts. Please wait 15 minutes before trying again.',
+      });
+    }
+
+    const envPasscode = config.adminPasscode;
 
     // 1. Check individual staff account with per-user scrypt hash
     const matchedUser = normalizedEmail
@@ -809,10 +1117,12 @@ async function startServer() {
         return res.status(403).json({ error: 'This staff account is currently suspended. Contact your Super Admin.' });
       }
       if (!verifyPasscode(cleanPasscode, matchedUser.passcodeHash)) {
+        recordLoginFailure(throttleKey);
         return res.status(401).json({ error: 'Invalid email or editorial passcode.' });
       }
+      clearLoginFailures(throttleKey);
       matchedUser.lastLoginAt = new Date().toISOString();
-      const token = issueSessionToken(matchedUser);
+      const token = issueSessionToken(matchedUser, req, res);
       const permissions = resolveEffectivePermissions(matchedUser);
       recordAudit(
         matchedUser.email,
@@ -840,30 +1150,33 @@ async function startServer() {
     let targetAdmin = store.cmsUsers.find((u) => u.accessLevel === 'super_admin' && u.status === 'active');
 
     if (envPasscode && envPasscode.length >= 4) {
-      valid = verifyEnvPasscode(cleanPasscode, envPasscode);
+      valid = verifyTimingSafeSecret(cleanPasscode, envPasscode);
       if (valid && matchedUser && matchedUser.status === 'active' && matchedUser.accessLevel === 'super_admin') {
         targetAdmin = matchedUser;
       }
-    } else if (claimedAdminHash) {
-      if (!normalizedEmail || normalizedEmail === claimedAdminHash.claimedBy.toLowerCase()) {
-        valid = verifyPasscode(cleanPasscode, claimedAdminHash);
-        targetAdmin = store.cmsUsers.find(
-          (u) => u.email.toLowerCase() === claimedAdminHash!.claimedBy.toLowerCase()
-        ) || targetAdmin;
+    } else if (store.claimedAdminHash) {
+      if (!normalizedEmail || normalizedEmail === store.claimedAdminHash.claimedBy.toLowerCase()) {
+        valid = verifyPasscode(cleanPasscode, store.claimedAdminHash);
+        targetAdmin =
+          store.cmsUsers.find(
+            (u) => u.email.toLowerCase() === store.claimedAdminHash!.claimedBy.toLowerCase()
+          ) || targetAdmin;
       }
     } else {
       return res.status(400).json({ error: 'No editorial passcode configured yet. Complete first-run setup.' });
     }
 
     if (!valid || !targetAdmin) {
+      recordLoginFailure(throttleKey);
       return res.status(401).json({ error: 'Invalid email or editorial passcode.' });
     }
     if (targetAdmin.status === 'suspended') {
       return res.status(403).json({ error: 'This account is suspended.' });
     }
 
+    clearLoginFailures(throttleKey);
     targetAdmin.lastLoginAt = new Date().toISOString();
-    const token = issueSessionToken(targetAdmin);
+    const token = issueSessionToken(targetAdmin, req, res);
     const permissions = resolveEffectivePermissions(targetAdmin);
     recordAudit(targetAdmin.email, 'ADMIN_LOGIN', 'auth', targetAdmin.id, `Signed in to CMS (${targetAdmin.accessLevel})`);
     res.json({
@@ -882,7 +1195,11 @@ async function startServer() {
 
   app.post('/api/v1/auth/logout', (req, res) => {
     const session = getSessionFromHeader(req);
-    if (session) activeSessions.delete(session.token);
+    if (session) {
+      activeSessions.delete(session.token);
+      persistCms();
+    }
+    setCmsSessionCookie(req, res, '', 0, IS_PROD);
     res.json({ ok: true });
   });
 
@@ -1762,7 +2079,7 @@ async function startServer() {
     getAdminSession: (req) => getSessionFromHeader(req),
     recordAudit,
     broadcastEvent,
-    persist: () => saveAmsStateToDisk(amsState),
+    persist: persistAms,
     sessionSecret: SESSION_SECRET,
     validCategorySlugs: () => new Set(store.categories.map((c) => c.slug)),
   });
@@ -1919,8 +2236,14 @@ async function startServer() {
     res.json({ data: store.settings });
   });
 
-  // --- Vite Dev Middleware / Production Static Assets ---
-  if (!IS_PROD) {
+  // Return clean JSON 404 for unknown API endpoints (never serve index.html for /api/*)
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // --- Vite Dev Middleware (dev only, dynamically imported) / Production Static Assets ---
+  if (!IS_PROD && !options.disableVite) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -1928,23 +2251,170 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    const distAssetsDir = path.join(distDir, 'assets');
+    const distSrcAssetsDir = path.join(distDir, 'src', 'assets');
+
+    // Long-term immutable cache for Vite content-hashed assets
+    if (fs.existsSync(distAssetsDir)) {
+      app.use(
+        '/assets',
+        express.static(distAssetsDir, {
+          maxAge: '365d',
+          immutable: true,
+          fallthrough: true,
+        })
+      );
+    }
+
+    // Cache unbundled editorial assets
+    if (fs.existsSync(distSrcAssetsDir)) {
+      app.use(
+        '/src/assets',
+        express.static(distSrcAssetsDir, {
+          maxAge: '1d',
+          fallthrough: true,
+        })
+      );
+    }
+
+    // Serve remaining public static files from dist/ (index: false so index.html gets no-cache)
+    if (fs.existsSync(distDir)) {
+      app.use(
+        express.static(distDir, {
+          index: false,
+          maxAge: '1h',
+        })
+      );
+    }
+
+    // SPA fallback for React Router routes (/news/*, /author/*, /category/*, /admin, /advertise, etc.)
+    app.get('*', (req, res, next) => {
+      if (
+        req.path.startsWith('/api/') ||
+        req.path === '/robots.txt' ||
+        req.path.startsWith('/sitemap')
+      ) {
+        return next();
+      }
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
         res.sendFile(indexHtml);
       } else {
-        res.status(404).send('Build output not found.');
+        res.status(503).json({
+          error: 'Frontend production build (dist/index.html) is missing. Run `npm run build` before starting.',
+        });
       }
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Samachar Setu server running on http://0.0.0.0:${PORT}`);
+  // --- Centralized Error Handler (never leaks stack traces or internal paths in production) ---
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const requestId = (req as AuthedRequest).requestId || 'unknown';
+    const message = err instanceof Error ? err.message : 'Unexpected server error';
+    if (!options.quietLogs && !config.isTest) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          requestId,
+          method: req.method,
+          path: req.path,
+          message,
+          ...(IS_PROD ? {} : { stack: err instanceof Error ? err.stack : undefined }),
+        })
+      );
+    }
+    if (res.headersSent) return;
+    res.status(500).json({
+      error: IS_PROD ? 'Internal server error. Please try again shortly.' : message,
+      requestId,
+    });
+  });
+
+  const cleanup = () => {
+    if (schedulerInterval) {
+      clearInterval(schedulerInterval);
+      schedulerInterval = null;
+    }
+    for (const timer of sseTimers) {
+      clearInterval(timer);
+    }
+    sseTimers.clear();
+    for (const client of sseClients) {
+      try {
+        client.end();
+      } catch {
+        // ignore close error
+      }
+    }
+    sseClients.clear();
+  };
+
+  return {
+    app,
+    config,
+    store,
+    amsState,
+    processScheduledArticles,
+    cleanup,
+  };
+}
+
+let serverBooted = false;
+
+export async function startServer(): Promise<http.Server | null> {
+  if (serverBooted) {
+    return null;
+  }
+  serverBooted = true;
+
+  const instance = await createPortalApp();
+  const { app, config, cleanup } = instance;
+
+  const server = app.listen(config.port, config.host, () => {
+    console.log(
+      `Samachar Setu (${config.nodeEnv}) running on http://${config.host}:${config.port}`
+    );
+  });
+
+  let shuttingDown = false;
+  const gracefulShutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Received ${signal}; shutting down Samachar Setu server gracefully...`);
+    cleanup();
+    const forceTimer = setTimeout(() => {
+      console.error('Graceful shutdown timed out; exiting process.');
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    server.close((err) => {
+      clearTimeout(forceTimer);
+      if (err) {
+        console.error('Error closing HTTP server:', err.message);
+        process.exit(1);
+      }
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+  return server;
+}
+
+const isRunningUnderTestRunner =
+  process.env.NODE_ENV === 'test' ||
+  process.env.SKIP_AUTO_START === 'true' ||
+  process.argv.includes('--test') ||
+  process.execArgv.includes('--test');
+
+if (!isRunningUnderTestRunner) {
+  startServer().catch((err) => {
+    console.error('Failed to start Samachar Setu server:', err instanceof Error ? err.message : err);
+    process.exit(1);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});

@@ -51,6 +51,13 @@ export interface StoredAdvertiserRecord extends AdvertiserAccount {
   passwordHash: { salt: string; derivedHex: string };
 }
 
+export interface PersistedAdvertiserSession {
+  token: string;
+  advertiserId: string;
+  email: string;
+  expiresAt: number;
+}
+
 export interface AmsState {
   ads: Advertisement[];
   advertisers: StoredAdvertiserRecord[];
@@ -58,6 +65,7 @@ export interface AmsState {
   events: AdEventRecord[];
   invoices: AdInvoice[];
   settings: AdSettings;
+  advertiserSessions?: PersistedAdvertiserSession[];
 }
 
 export interface AdminSessionLike {
@@ -85,8 +93,20 @@ interface AdvertiserSession {
 }
 
 const MAX_STORED_EVENTS = 20_000;
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const STORE_PATH = path.resolve(DATA_DIR, 'ams-store.json');
+const MAX_ADVERTISER_SESSIONS = 300;
+const DEFAULT_DATA_DIR = () =>
+  process.env.DATA_DIR?.trim()
+    ? path.resolve(process.env.DATA_DIR.trim())
+    : path.resolve(process.cwd(), '.data');
+
+function resolveAmsStorePath(dataDir?: string): { absDir: string; storePath: string } {
+  const absDir = path.resolve(dataDir || DEFAULT_DATA_DIR());
+  const storePath = path.resolve(absDir, 'ams-store.json');
+  if (!storePath.startsWith(absDir + path.sep)) {
+    throw new Error('Invalid AMS storage path outside DATA_DIR.');
+  }
+  return { absDir, storePath };
+}
 
 export function hashSecret(secret: string, salt?: string): { salt: string; derivedHex: string } {
   const actualSalt = salt || crypto.randomBytes(16).toString('hex');
@@ -114,6 +134,7 @@ export function createInitialAmsState(): AmsState {
     placements: structuredClone(DEFAULT_AD_PLACEMENTS),
     events: [],
     invoices: [],
+    advertiserSessions: [],
     settings: {
       ...structuredClone(DEFAULT_AD_SETTINGS),
       adsensePublisherId:
@@ -124,48 +145,60 @@ export function createInitialAmsState(): AmsState {
   };
 }
 
-export function loadAmsStateFromDisk(): AmsState {
-  const fallback = createInitialAmsState();
-  try {
-    // Strictly confine reads inside DATA_DIR
-    if (!STORE_PATH.startsWith(DATA_DIR + path.sep)) return fallback;
-    if (!fs.existsSync(STORE_PATH)) return fallback;
-    const raw = fs.readFileSync(STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<AmsState>;
-    const mergedPlacements = DEFAULT_AD_PLACEMENTS.map((def) => {
-      const saved = Array.isArray(parsed.placements)
-        ? parsed.placements.find((p) => p && p.id === def.id)
-        : undefined;
-      return saved ? { ...def, ...saved, id: def.id, group: def.group } : structuredClone(def);
-    });
-    return {
-      ads: Array.isArray(parsed.ads) && parsed.ads.length > 0 ? parsed.ads : fallback.ads,
-      advertisers:
-        Array.isArray(parsed.advertisers) && parsed.advertisers.length > 0
-          ? parsed.advertisers
-          : fallback.advertisers,
-      placements: mergedPlacements,
-      events: Array.isArray(parsed.events) ? parsed.events.slice(-MAX_STORED_EVENTS) : [],
-      invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
-      settings: parsed.settings
-        ? { ...fallback.settings, ...parsed.settings }
-        : fallback.settings,
-    };
-  } catch {
-    return fallback;
+export function loadAmsStateFromDisk(dataDir?: string): AmsState {
+  const { storePath } = resolveAmsStorePath(dataDir);
+  if (!fs.existsSync(storePath)) {
+    const initial = createInitialAmsState();
+    saveAmsStateToDisk(initial, dataDir);
+    return initial;
   }
+
+  const fallback = createInitialAmsState();
+  const raw = fs.readFileSync(storePath, 'utf8');
+  const parsed = JSON.parse(raw) as Partial<AmsState>;
+  const mergedPlacements = DEFAULT_AD_PLACEMENTS.map((def) => {
+    const saved = Array.isArray(parsed.placements)
+      ? parsed.placements.find((p) => p && p.id === def.id)
+      : undefined;
+    return saved ? { ...def, ...saved, id: def.id, group: def.group } : structuredClone(def);
+  });
+  const nowMs = Date.now();
+  const validSessions = Array.isArray(parsed.advertiserSessions)
+    ? parsed.advertiserSessions
+        .filter((s) => s && typeof s.token === 'string' && typeof s.advertiserId === 'string' && s.expiresAt > nowMs)
+        .slice(0, MAX_ADVERTISER_SESSIONS)
+    : [];
+
+  return {
+    // Preserve persisted arrays verbatim (even if empty) so production edits are never overwritten by seedData
+    ads: Array.isArray(parsed.ads) ? parsed.ads : fallback.ads,
+    advertisers: Array.isArray(parsed.advertisers) ? parsed.advertisers : fallback.advertisers,
+    placements: mergedPlacements,
+    events: Array.isArray(parsed.events) ? parsed.events.slice(-MAX_STORED_EVENTS) : [],
+    invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+    advertiserSessions: validSessions,
+    settings: parsed.settings ? { ...fallback.settings, ...parsed.settings } : fallback.settings,
+  };
 }
 
-export function saveAmsStateToDisk(state: AmsState): void {
+export function saveAmsStateToDisk(state: AmsState, dataDir?: string): void {
+  const { absDir, storePath } = resolveAmsStorePath(dataDir);
+  fs.mkdirSync(absDir, { recursive: true, mode: 0o750 });
+  const nonce = crypto.randomBytes(6).toString('hex');
+  const tmpPath = path.resolve(absDir, `ams-store.${process.pid}.${Date.now()}.${nonce}.tmp`);
+  if (!tmpPath.startsWith(absDir + path.sep)) {
+    throw new Error('Invalid AMS temporary file path.');
+  }
   try {
-    if (!STORE_PATH.startsWith(DATA_DIR + path.sep)) return;
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmpPath = path.resolve(DATA_DIR, `ams-store.${process.pid}.${Date.now()}.tmp`);
-    if (!tmpPath.startsWith(DATA_DIR + path.sep)) return;
-    fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), 'utf8');
-    fs.renameSync(tmpPath, STORE_PATH);
-  } catch {
-    // Non-fatal in read-only or ephemeral test environments
+    fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpPath, storePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
   }
 }
 
@@ -287,15 +320,76 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     if (persist) persist();
   };
 
-  // Dedicated advertiser Bearer token sessions (strictly separate from editorial CMS sessions)
+  // Dedicated persistent advertiser sessions (strictly separate from editorial CMS sessions)
   const advertiserSessions = new Map<string, AdvertiserSession>();
+  if (Array.isArray(state.advertiserSessions)) {
+    const nowMs = Date.now();
+    for (const s of state.advertiserSessions) {
+      if (s && s.token && s.expiresAt > nowMs) {
+        advertiserSessions.set(s.token, {
+          advertiserId: s.advertiserId,
+          email: s.email,
+          expiresAt: s.expiresAt,
+        });
+      }
+    }
+  }
 
-  // Lightweight sliding-window rate limiter scoped to AMS public & auth endpoints
+  function syncAdvertiserSessionsToState() {
+    const nowMs = Date.now();
+    const list: PersistedAdvertiserSession[] = [];
+    for (const [token, sess] of advertiserSessions.entries()) {
+      if (sess.expiresAt > nowMs) {
+        list.push({ token, advertiserId: sess.advertiserId, email: sess.email, expiresAt: sess.expiresAt });
+      } else {
+        advertiserSessions.delete(token);
+      }
+    }
+    state.advertiserSessions = list.slice(0, MAX_ADVERTISER_SESSIONS);
+  }
+
+  function setAdvertiserSessionCookie(req: Request, res: Response, token: string, maxAgeSeconds: number) {
+    const isHttps =
+      req.secure ||
+      String(req.headers['x-forwarded-proto'] || '').includes('https') ||
+      process.env.NODE_ENV === 'production';
+    const parts = [
+      `ss_adv_session=${encodeURIComponent(token)}`,
+      'Path=/api/v1/advertisers',
+      'HttpOnly',
+      `Max-Age=${maxAgeSeconds}`,
+      isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax',
+    ];
+    res.append('Set-Cookie', parts.join('; '));
+  }
+
+  function readAdvertiserCookie(req: Request): string | null {
+    const cookieHeader = req.headers.cookie;
+    if (!cookieHeader) return null;
+    for (const part of cookieHeader.split(';')) {
+      const [k, ...v] = part.trim().split('=');
+      if (k === 'ss_adv_session' && v.length > 0) {
+        try {
+          return decodeURIComponent(v.join('='));
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+
+  // Bounded sliding-window rate limiter scoped to AMS public & auth endpoints
   const amsBuckets = new Map<string, { count: number; resetAt: number }>();
   const amsRateLimit = (maxRequests: number, windowMs: number) => {
     return (req: Request, res: Response, next: NextFunction) => {
       const key = `${req.ip || 'local'}:${req.baseUrl}${req.path}`;
       const now = Date.now();
+      if (amsBuckets.size > 500) {
+        for (const [k, b] of amsBuckets.entries()) {
+          if (b.resetAt <= now) amsBuckets.delete(k);
+        }
+      }
       const bucket = amsBuckets.get(key);
       if (!bucket || bucket.resetAt <= now) {
         amsBuckets.set(key, { count: 1, resetAt: now + windowMs });
@@ -309,7 +403,7 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     };
   };
 
-  function issueAdvertiserToken(adv: StoredAdvertiserRecord): string {
+  function issueAdvertiserToken(adv: StoredAdvertiserRecord, req?: Request, res?: Response): string {
     const raw = crypto.randomBytes(24).toString('hex');
     const sig = crypto.createHmac('sha256', sessionSecret).update(`adv:${raw}`).digest('hex');
     const token = `adv_${raw}.${sig}`;
@@ -318,22 +412,35 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
       email: adv.email,
       expiresAt: Date.now() + 1000 * 60 * 60 * 24,
     });
+    syncAdvertiserSessionsToState();
+    if (req && res) {
+      setAdvertiserSessionCookie(req, res, token, 60 * 60 * 24);
+    }
     return token;
   }
 
-  function getAdvertiserFromHeader(req: Request): StoredAdvertiserRecord | null {
+  function extractAdvertiserToken(req: Request): string | null {
     const header = req.headers.authorization;
-    if (!header || !header.startsWith('Bearer ')) return null;
-    const token = header.slice('Bearer '.length).trim();
+    if (header && header.startsWith('Bearer ')) {
+      return header.slice('Bearer '.length).trim();
+    }
+    return readAdvertiserCookie(req);
+  }
+
+  function getAdvertiserFromHeader(req: Request): StoredAdvertiserRecord | null {
+    const token = extractAdvertiserToken(req);
+    if (!token) return null;
     const sess = advertiserSessions.get(token);
     if (!sess) return null;
     if (sess.expiresAt < Date.now()) {
       advertiserSessions.delete(token);
+      syncAdvertiserSessionsToState();
       return null;
     }
     const adv = state.advertisers.find((a) => a.id === sess.advertiserId);
     if (!adv || adv.status === 'suspended') {
       advertiserSessions.delete(token);
+      syncAdvertiserSessionsToState();
       return null;
     }
     return adv;
@@ -567,7 +674,7 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     };
 
     state.advertisers.unshift(record);
-    const token = issueAdvertiserToken(record);
+    const token = issueAdvertiserToken(record, req, res);
     recordAudit(email, 'ADVERTISER_REGISTERED', 'advertiser', record.id, `Direct advertiser registered: ${companyName}`);
     persistState();
 
@@ -577,7 +684,7 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     });
   });
 
-  app.post('/api/v1/advertisers/login', amsRateLimit(20, 60_000), (req, res) => {
+  app.post('/api/v1/advertisers/login', amsRateLimit(12, 60_000), (req, res) => {
     const { email, password } = req.body || {};
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const cleanPass = typeof password === 'string' ? password.trim() : '';
@@ -591,7 +698,8 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     if (adv.status === 'suspended') {
       return res.status(403).json({ error: 'This advertiser account is suspended. Contact ad operations.' });
     }
-    const token = issueAdvertiserToken(adv);
+    const token = issueAdvertiserToken(adv, req, res);
+    persistState();
     res.json({
       token,
       advertiser: toPublicAdvertiser(adv),
@@ -599,10 +707,13 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
   });
 
   app.post('/api/v1/advertisers/logout', (req, res) => {
-    const header = req.headers.authorization;
-    if (header && header.startsWith('Bearer ')) {
-      advertiserSessions.delete(header.slice('Bearer '.length).trim());
+    const token = extractAdvertiserToken(req);
+    if (token) {
+      advertiserSessions.delete(token);
+      syncAdvertiserSessionsToState();
+      persistState();
     }
+    setAdvertiserSessionCookie(req, res, '', 0);
     res.json({ ok: true });
   });
 

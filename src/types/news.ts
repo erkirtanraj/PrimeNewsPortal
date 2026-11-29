@@ -22,6 +22,31 @@ export interface ArticleRevision {
   note: string;
 }
 
+export interface AuthorSocialLinks {
+  x?: string;
+  linkedin?: string;
+  email?: string;
+  website?: string;
+}
+
+export interface AuthorProfile {
+  id: string;
+  slug: string;
+  name: string;
+  roleEn: string;
+  roleHi: string;
+  bioEn: string;
+  bioHi: string;
+  location: string;
+  avatarUrl?: string;
+  expertise: string[];
+  email?: string;
+  socials?: AuthorSocialLinks;
+  articleCount?: number;
+  totalViews?: number;
+  latestPublishedAt?: string;
+}
+
 export interface Article {
   id: string;
   slug: string;
@@ -35,9 +60,17 @@ export interface Article {
   subcategorySlug?: string;
   tags: string[];
   authorId: string;
+  authorSlug?: string;
   authorName: string;
   authorRole: string;
+  authorRoleHi?: string;
   authorBio?: string;
+  authorBioHi?: string;
+  authorAvatar?: string;
+  authorLocation?: string;
+  authorExpertise?: string[];
+  authorEmail?: string;
+  authorSocials?: AuthorSocialLinks;
   featuredImage: string;
   imageAlt: string;
   imageCaption: string;

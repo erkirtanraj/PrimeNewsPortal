@@ -13,6 +13,7 @@ import { AccountPage } from './pages/AccountPage';
 import { InstitutionalPage } from './pages/InstitutionalPage';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { AdvertisePage } from './pages/AdvertisePage';
+import { AuthorProfilePage } from './pages/AuthorProfilePage';
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/news/:category/:slug" element={<ArticlePage />} />
+              <Route path="/author/:slug" element={<AuthorProfilePage />} />
               <Route path="/category/:slug" element={<CategoryPage />} />
               <Route path="/live" element={<LivePage />} />
               <Route path="/live/:slug" element={<LivePage />} />

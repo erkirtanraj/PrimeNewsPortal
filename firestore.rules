@@ -58,7 +58,9 @@ service cloud.firestore {
       return data.keys().hasAll(['slug', 'titleEn', 'titleHi', 'categorySlug', 'authorName', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'slug', 'titleEn', 'titleHi', 'summaryEn', 'summaryHi', 'bodyEn', 'bodyHi',
-          'categorySlug', 'subcategorySlug', 'tags', 'authorName', 'authorRole',
+          'categorySlug', 'subcategorySlug', 'tags',
+          'authorId', 'authorSlug', 'authorName', 'authorRole', 'authorRoleHi',
+          'authorBio', 'authorBioHi', 'authorAvatar', 'authorLocation', 'authorExpertise',
           'featuredImage', 'imageAlt', 'imageCaption', 'imageCredit', 'status', 'language',
           'isBreaking', 'isFeatured', 'isTrending', 'isEditorsPick', 'isSponsored',
           'sponsorName', 'sponsorLogoUrl', 'sponsorUrl', 'sponsorDisclaimerEn', 'sponsorDisclaimerHi', 'sponsorCampaignId',
@@ -76,8 +78,16 @@ service cloud.firestore {
         && isNonEmptyString(data.categorySlug, 80)
         && isOptionalString(data, 'subcategorySlug', 80)
         && (!('tags' in data) || isBoundedStringList(data.tags, 10))
+        && isOptionalString(data, 'authorId', 128)
+        && isOptionalString(data, 'authorSlug', 100)
         && isNonEmptyString(data.authorName, 100)
         && isOptionalString(data, 'authorRole', 100)
+        && isOptionalString(data, 'authorRoleHi', 100)
+        && isOptionalString(data, 'authorBio', 600)
+        && isOptionalString(data, 'authorBioHi', 600)
+        && isOptionalString(data, 'authorAvatar', 500)
+        && isOptionalString(data, 'authorLocation', 100)
+        && (!('authorExpertise' in data) || isBoundedStringList(data.authorExpertise, 10))
         && isOptionalString(data, 'featuredImage', 500)
         && isOptionalString(data, 'imageAlt', 240)
         && isOptionalString(data, 'imageCaption', 300)
@@ -535,14 +545,14 @@ service cloud.firestore {
     }
 
     match /categories/{categoryId} {
-      allow get: if isValidId(categoryId);
-      allow list: if resource.data.order >= 0;
+      allow get: if isValidId(categoryId) && ((!('active' in existing()) || existing().active == true) || isAdmin());
+      allow list: if ((!('active' in resource.data) || resource.data.active == true) && resource.data.order >= 0) || isAdmin();
       allow create, update: if isValidId(categoryId) && isValidCategory(incoming()) && isAdmin();
       allow delete: if isValidId(categoryId) && isAdmin();
     }
 
     match /breaking_news/{itemId} {
-      allow get: if isValidId(itemId);
+      allow get: if isValidId(itemId) && (existing().active == true || isAdmin());
       allow list: if resource.data.active == true || isAdmin();
       allow create, update: if isValidId(itemId) && isValidBreakingNews(incoming()) && isAdmin();
       allow delete: if isValidId(itemId) && isAdmin();
@@ -557,8 +567,8 @@ service cloud.firestore {
       allow delete: if isValidId(eventId) && isAdmin();
 
       match /updates/{updateId} {
-        allow get: if isValidId(eventId) && isValidId(updateId);
-        allow list: if resource.data.createdAt is string;
+        allow get: if isValidId(eventId) && isValidId(updateId) && ((!('onHold' in existing()) || existing().onHold == false) || isAdmin());
+        allow list: if (resource.data.createdAt is string && (!('onHold' in resource.data) || resource.data.onHold == false)) || isAdmin();
         allow create: if isValidId(eventId) && isValidId(updateId) && isValidLiveUpdate(incoming()) && isAdmin()
           && exists(/databases/$(database)/documents/live_events/$(eventId));
         allow update: if isValidId(eventId) && isValidId(updateId) && isValidLiveUpdate(incoming()) && isAdmin()
@@ -569,8 +579,8 @@ service cloud.firestore {
     }
 
     match /videos/{videoId} {
-      allow get: if isValidId(videoId);
-      allow list: if resource.data.durationSeconds > 0;
+      allow get: if isValidId(videoId) && ((!('active' in existing()) || existing().active == true) || isAdmin());
+      allow list: if ((!('active' in resource.data) || resource.data.active == true) && resource.data.durationSeconds > 0) || isAdmin();
       allow create, update: if isValidId(videoId) && isValidVideo(incoming()) && isAdmin();
       allow delete: if isValidId(videoId) && isAdmin();
     }

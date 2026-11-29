@@ -1,6 +1,7 @@
 import type {
   Article,
   ArticleStatus,
+  AuthorProfile,
   BreakingNewsItem,
   Category,
   Language,
@@ -304,6 +305,8 @@ export function buildNewsArticleJsonLd(
     ? article.featuredImage
     : `${cleanOrigin}${article.featuredImage}`;
 
+  const authorSlug = getAuthorSlug(article);
+
   return {
     '@context': 'https://schema.org',
     '@type': article.isSponsored ? 'Article' : 'NewsArticle',
@@ -319,7 +322,12 @@ export function buildNewsArticleJsonLd(
     author: {
       '@type': article.isSponsored ? 'Organization' : 'Person',
       name: article.isSponsored ? (article.sponsorName || article.authorName) : article.authorName,
-      ...(article.isSponsored ? {} : { jobTitle: article.authorRole }),
+      ...(article.isSponsored
+        ? {}
+        : {
+            jobTitle: article.authorRole,
+            url: `${cleanOrigin}/author/${authorSlug}`,
+          }),
     },
     publisher: {
       '@type': 'NewsMediaOrganization',
@@ -336,6 +344,277 @@ export function buildNewsArticleJsonLd(
     articleSection: article.categorySlug,
     keywords: article.tags.join(', '),
     inLanguage: lang === 'hi' ? 'hi-IN' : 'en-IN',
+  };
+}
+
+/**
+ * Resolves a clean URL slug for an article's author or contributor name.
+ */
+export function getAuthorSlug(
+  input: Pick<Article, 'authorSlug' | 'authorName'> | string
+): string {
+  if (typeof input === 'string') {
+    return generateSlug(input || 'newsroom-desk');
+  }
+  if (input.authorSlug && input.authorSlug.trim()) {
+    return generateSlug(input.authorSlug);
+  }
+  return generateSlug(input.authorName || 'newsroom-desk');
+}
+
+export interface RelatedArticleMatch {
+  article: Article;
+  score: number;
+  matchedCategory: boolean;
+  matchedTags: string[];
+  matchReasons: string[];
+}
+
+function normalizeMatchToken(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Finds similar published articles using deterministic simple string matching across
+ * category, subcategory, normalized tags (exact and substring matching), and headline terms.
+ */
+export function findRelatedArticles(
+  current: Article,
+  allArticles: Article[],
+  limit: number = 4
+): RelatedArticleMatch[] {
+  const maxItems = Math.max(1, Math.min(12, limit));
+  const currentCat = normalizeMatchToken(current.categorySlug || '');
+  const currentSub = normalizeMatchToken(current.subcategorySlug || '');
+  const currentTags = (current.tags || [])
+    .map((t) => normalizeMatchToken(t))
+    .filter((t) => t.length >= 2);
+  const currentTitleTokens = Array.from(
+    new Set(
+      normalizeMatchToken(current.titleEn || '')
+        .split(' ')
+        .filter((w) => w.length >= 5)
+    )
+  );
+
+  const candidates = allArticles
+    .filter((candidate) => candidate.status === 'published' && candidate.id !== current.id && candidate.slug !== current.slug)
+    .map((candidate) => {
+      let score = 0;
+      let matchedCategory = false;
+      const matchedTags: string[] = [];
+      const matchReasons: string[] = [];
+
+      const candCat = normalizeMatchToken(candidate.categorySlug || '');
+      const candSub = normalizeMatchToken(candidate.subcategorySlug || '');
+
+      if (currentCat && candCat === currentCat) {
+        score += 12;
+        matchedCategory = true;
+        matchReasons.push(`category:${candidate.categorySlug}`);
+      } else if (
+        (currentSub && (candCat === currentSub || candSub === currentSub)) ||
+        (candSub && candSub === currentCat)
+      ) {
+        score += 7;
+        matchedCategory = true;
+        matchReasons.push(`desk:${candidate.categorySlug}`);
+      }
+
+      const candTagsNormalized = (candidate.tags || []).map((t) => ({
+        raw: t,
+        norm: normalizeMatchToken(t),
+      }));
+
+      for (const ct of currentTags) {
+        for (const candTag of candTagsNormalized) {
+          if (!candTag.norm) continue;
+          if (candTag.norm === ct) {
+            score += 9;
+            if (!matchedTags.includes(candTag.raw)) matchedTags.push(candTag.raw);
+          } else if (
+            candTag.norm.length >= 4 &&
+            ct.length >= 4 &&
+            (candTag.norm.includes(ct) || ct.includes(candTag.norm))
+          ) {
+            score += 4;
+            if (!matchedTags.includes(candTag.raw)) matchedTags.push(candTag.raw);
+          }
+        }
+      }
+
+      if (matchedTags.length > 0) {
+        matchReasons.push(...matchedTags.slice(0, 3).map((t) => `tag:${t}`));
+      }
+
+      // Secondary simple string match against headline & summary for topic continuity
+      const candText = normalizeMatchToken(
+        `${candidate.titleEn} ${candidate.summaryEn} ${(candidate.tags || []).join(' ')}`
+      );
+      let keywordHits = 0;
+      for (const word of currentTitleTokens) {
+        if (candText.includes(word)) {
+          keywordHits += 1;
+        }
+      }
+      if (keywordHits > 0) {
+        score += Math.min(6, keywordHits * 2);
+      }
+
+      // Small same-author boost when already topically related
+      if (score > 0 && getAuthorSlug(candidate) === getAuthorSlug(current)) {
+        score += 2;
+      }
+
+      return {
+        article: candidate,
+        score,
+        matchedCategory,
+        matchedTags: matchedTags.slice(0, 4),
+        matchReasons,
+      };
+    });
+
+  const rankedMatches = candidates
+    .filter((c) => c.score > 0)
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return Date.parse(b.article.publishedAt) - Date.parse(a.article.publishedAt);
+    });
+
+  if (rankedMatches.length >= maxItems) {
+    return rankedMatches.slice(0, maxItems);
+  }
+
+  // Fill remaining slots with newest published stories so readers always see a complete strip
+  const pickedIds = new Set(rankedMatches.map((m) => m.article.id));
+  const fallbackFill = candidates
+    .filter((c) => !pickedIds.has(c.article.id))
+    .sort((a, b) => Date.parse(b.article.publishedAt) - Date.parse(a.article.publishedAt))
+    .slice(0, maxItems - rankedMatches.length);
+
+  return [...rankedMatches, ...fallbackFill];
+}
+
+/**
+ * Builds consolidated contributor profiles by merging curated author directory entries
+ * with live published articles so newly created CMS contributors automatically get profiles.
+ */
+export function buildAuthorProfiles(
+  articles: Article[],
+  seedAuthors: AuthorProfile[] = []
+): AuthorProfile[] {
+  const bySlug = new Map<string, AuthorProfile>();
+
+  for (const seed of seedAuthors) {
+    const slug = generateSlug(seed.slug || seed.name);
+    bySlug.set(slug, {
+      ...seed,
+      slug,
+      expertise: [...(seed.expertise || [])],
+      articleCount: 0,
+      totalViews: 0,
+    });
+  }
+
+  const published = articles.filter((a) => a.status === 'published');
+  for (const art of published) {
+    const slug = getAuthorSlug(art);
+    const existing = bySlug.get(slug);
+    if (existing) {
+      existing.articleCount = (existing.articleCount || 0) + 1;
+      existing.totalViews = (existing.totalViews || 0) + (art.views || 0);
+      if (
+        !existing.latestPublishedAt ||
+        Date.parse(art.publishedAt) > Date.parse(existing.latestPublishedAt)
+      ) {
+        existing.latestPublishedAt = art.publishedAt;
+      }
+      if (!existing.avatarUrl && art.authorAvatar) existing.avatarUrl = art.authorAvatar;
+      if (!existing.bioEn && art.authorBio) existing.bioEn = art.authorBio;
+      if (art.authorExpertise && art.authorExpertise.length > 0) {
+        existing.expertise = Array.from(new Set([...existing.expertise, ...art.authorExpertise])).slice(0, 8);
+      }
+    } else {
+      const inferredLocation = art.authorLocation ||
+        (art.authorRole.includes(',') ? art.authorRole.split(',').slice(1).join(',').trim() : 'New Delhi');
+      bySlug.set(slug, {
+        id: art.authorId || `author-${slug}`,
+        slug,
+        name: art.authorName,
+        roleEn: art.authorRole || 'Newsroom Correspondent',
+        roleHi: art.authorRoleHi || art.authorRole || 'संवाददाता',
+        bioEn:
+          art.authorBio ||
+          `${art.authorRole || 'Correspondent'} reporting on ${art.categorySlug.replace(/-/g, ' ')} for Samachar Setu.`,
+        bioHi:
+          art.authorBioHi ||
+          `${art.authorName} समाचार सेतु के लिए प्रमुख क्षेत्रीय और राष्ट्रीय समाचारों की रिपोर्टिंग करते हैं।`,
+        location: inferredLocation || 'New Delhi',
+        avatarUrl: art.authorAvatar,
+        expertise: Array.from(
+          new Set([...(art.authorExpertise || []), ...(art.tags || []).slice(0, 4)])
+        ).slice(0, 6),
+        email: art.authorEmail,
+        socials: art.authorSocials,
+        articleCount: 1,
+        totalViews: art.views || 0,
+        latestPublishedAt: art.publishedAt,
+      });
+    }
+  }
+
+  return Array.from(bySlug.values()).sort((a, b) => {
+    const countDiff = (b.articleCount || 0) - (a.articleCount || 0);
+    if (countDiff !== 0) return countDiff;
+    return (b.totalViews || 0) - (a.totalViews || 0);
+  });
+}
+
+export function findAuthorBySlug(
+  slug: string,
+  articles: Article[],
+  seedAuthors: AuthorProfile[] = []
+): { author: AuthorProfile; articles: Article[] } | null {
+  const cleanSlug = generateSlug(slug);
+  const profiles = buildAuthorProfiles(articles, seedAuthors);
+  const author = profiles.find((p) => p.slug === cleanSlug || p.id === slug);
+  if (!author) return null;
+
+  const authored = articles
+    .filter((a) => a.status === 'published' && getAuthorSlug(a) === author.slug)
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+
+  return { author, articles: authored };
+}
+
+export function buildAuthorProfileJsonLd(
+  author: AuthorProfile,
+  origin: string,
+  lang: Language = 'en'
+) {
+  const cleanOrigin = origin.replace(/\/$/, '');
+  const url = `${cleanOrigin}/author/${author.slug}`;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ProfilePage',
+    mainEntity: {
+      '@type': 'Person',
+      name: author.name,
+      jobTitle: lang === 'hi' ? author.roleHi : author.roleEn,
+      description: lang === 'hi' ? author.bioHi : author.bioEn,
+      url,
+      ...(author.avatarUrl ? { image: author.avatarUrl } : {}),
+      worksFor: {
+        '@type': 'NewsMediaOrganization',
+        name: 'Samachar Setu',
+      },
+      knowsAbout: author.expertise,
+    },
   };
 }
 
