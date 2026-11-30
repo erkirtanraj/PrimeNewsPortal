@@ -34,8 +34,8 @@ export interface GptSlot {
 }
 
 const SCRIPT_IDS = {
-  adsense: 'samacharsetu-adsense-sdk',
-  gpt: 'samacharsetu-gpt-sdk',
+  adsense: 'livenow24x7-adsense-sdk',
+  gpt: 'livenow24x7-gpt-sdk',
 };
 
 let adsenseState: 'idle' | 'loading' | 'loaded' | 'blocked' = 'idle';

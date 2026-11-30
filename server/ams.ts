@@ -1087,7 +1087,7 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
       advertiserId: typeof body.advertiserId === 'string' && body.advertiserId.trim()
         ? body.advertiserId.trim().slice(0, 80)
         : 'house-editorial',
-      advertiserName: String(body.advertiserName || (provider === 'house' ? 'Samachar Setu Editorial' : 'Direct Sponsor')).trim().slice(0, 120),
+      advertiserName: String(body.advertiserName || (provider === 'house' ? 'Livenow24x7.com Editorial' : 'Direct Sponsor')).trim().slice(0, 120),
       advertiserContact: String(body.advertiserContact || '').trim().slice(0, 160),
       placement,
       provider,
@@ -1525,7 +1525,7 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     if (typeof body.gamNetworkCode === 'string') {
       const netCode = body.gamNetworkCode.trim().slice(0, 80);
       if (netCode && !/^\/?[0-9]{4,16}(\/[A-Za-z0-9_.-]+)?$/.test(netCode)) {
-        return res.status(400).json({ error: 'Enter a valid Google Ad Manager network code (e.g. /12345678/samacharsetu).' });
+        return res.status(400).json({ error: 'Enter a valid Google Ad Manager network code (e.g. /12345678/livenow24x7).' });
       }
       state.settings.gamNetworkCode = netCode;
     }

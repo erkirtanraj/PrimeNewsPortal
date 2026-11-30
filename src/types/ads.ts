@@ -232,7 +232,7 @@ export interface AdSettings {
   adsensePublisherId: string; // e.g. ca-pub-XXXXXXXXXXXX
   adsenseAutoAds: boolean;
   gamEnabled: boolean;
-  gamNetworkCode: string; // e.g. /12345678/samacharsetu
+  gamNetworkCode: string; // e.g. /12345678/livenow24x7
   gamSingleRequest: boolean;
   gamLazyLoad: boolean;
   admobWebEnabled: boolean;

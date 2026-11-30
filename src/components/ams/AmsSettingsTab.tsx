@@ -134,7 +134,7 @@ export function AmsSettingsTab({
               disabled={!canEditSettings}
               value={draft.gamNetworkCode}
               onChange={(e) => setDraft((p) => ({ ...p, gamNetworkCode: e.target.value }))}
-              placeholder="/12345678/samacharsetu"
+              placeholder="/12345678/livenow24x7"
               className="w-full h-9 px-3 font-data bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
             />
           </div>

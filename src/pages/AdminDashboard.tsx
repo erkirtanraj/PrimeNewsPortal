@@ -160,7 +160,7 @@ export function AdminDashboard() {
     featuredImage: '/src/assets/images/hero_parliament_india_1795855029624.jpg',
     imageAlt: '',
     imageCaption: '',
-    imageCredit: 'Samachar Setu Bureau',
+    imageCredit: 'Livenow24x7.com Bureau',
     status: 'published' as ArticleStatus,
     scheduledAt: '',
     isBreaking: false,
@@ -201,7 +201,7 @@ export function AdminDashboard() {
   });
 
   const [editingMediaId, setEditingMediaId] = useState<string | null>(null);
-  const [newMedia, setNewMedia] = useState({ title: '', url: '', folder: 'general', credit: 'Samachar Setu' });
+  const [newMedia, setNewMedia] = useState({ title: '', url: '', folder: 'general', credit: 'Livenow24x7.com' });
 
   const [editingRedirectId, setEditingRedirectId] = useState<string | null>(null);
   const [newRedirect, setNewRedirect] = useState({ fromPath: '', toPath: '', statusCode: 301 });
@@ -377,7 +377,7 @@ export function AdminDashboard() {
       featuredImage: data?.media[0]?.url || '/src/assets/images/hero_parliament_india_1795855029624.jpg',
       imageAlt: '',
       imageCaption: '',
-      imageCredit: 'Samachar Setu Bureau',
+      imageCredit: 'Livenow24x7.com Bureau',
       status: canPublishArticle ? 'published' : 'draft',
       scheduledAt: '',
       isBreaking: false,
@@ -2166,7 +2166,7 @@ export function AdminDashboard() {
                       });
                       if (res.ok) {
                         setEditingMediaId(null);
-                        setNewMedia({ title: '', url: '', folder: 'general', credit: 'Samachar Setu' });
+                        setNewMedia({ title: '', url: '', folder: 'general', credit: 'Livenow24x7.com' });
                         showToast(editingMediaId ? 'Media asset updated.' : 'Media asset registered.');
                         await loadOverview();
                       }
@@ -2182,7 +2182,7 @@ export function AdminDashboard() {
                           type="button"
                           onClick={() => {
                             setEditingMediaId(null);
-                            setNewMedia({ title: '', url: '', folder: 'general', credit: 'Samachar Setu' });
+                            setNewMedia({ title: '', url: '', folder: 'general', credit: 'Livenow24x7.com' });
                           }}
                           className="text-xs text-neutral-500 hover:text-neutral-900"
                         >

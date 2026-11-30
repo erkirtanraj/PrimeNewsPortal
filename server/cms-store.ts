@@ -238,6 +238,57 @@ export function loadCmsStoreFromDisk(dataDir: string): {
     }
   }
 
+  const mergedSettings: SiteSettings = parsed.settings
+    ? { ...defaults.settings, ...parsed.settings }
+    : defaults.settings;
+
+  let migratedBrand = false;
+  if (mergedSettings.brandNameEn === 'Samachar Setu') {
+    mergedSettings.brandNameEn = defaults.settings.brandNameEn;
+    if (mergedSettings.brandNameHi === 'समाचार सेतु') {
+      mergedSettings.brandNameHi = defaults.settings.brandNameHi;
+    }
+    if (mergedSettings.contactEmail === 'editorial@samacharsetu.in') {
+      mergedSettings.contactEmail = defaults.settings.contactEmail;
+    }
+    if (mergedSettings.liveTvChannelName === 'Samachar Setu Live HD') {
+      mergedSettings.liveTvChannelName = defaults.settings.liveTvChannelName;
+    }
+    if (mergedSettings.liveTvTitleEn?.includes('Samachar Setu')) {
+      mergedSettings.liveTvTitleEn = mergedSettings.liveTvTitleEn
+        .replace(/Samachar Setu 24x7/g, 'Livenow24x7.com')
+        .replace(/Samachar Setu/g, 'Livenow24x7.com');
+    }
+    if (mergedSettings.liveTvTitleHi?.includes('समाचार सेतु')) {
+      mergedSettings.liveTvTitleHi = mergedSettings.liveTvTitleHi
+        .replace(/समाचार सेतु 24x7/g, 'Livenow24x7.com')
+        .replace(/समाचार सेतु/g, 'Livenow24x7.com');
+    }
+    if (mergedSettings.socialLinks) {
+      mergedSettings.socialLinks = {
+        x: mergedSettings.socialLinks.x?.replace(/samacharsetu/g, 'livenow24x7'),
+        facebook: mergedSettings.socialLinks.facebook?.replace(/samacharsetu/g, 'livenow24x7'),
+        youtube: mergedSettings.socialLinks.youtube?.replace(/samacharsetu/g, 'livenow24x7'),
+        whatsapp: mergedSettings.socialLinks.whatsapp?.replace(/samacharsetu/g, 'livenow24x7'),
+      };
+    }
+    if (mergedSettings.navigationMenus?.topNetworkMenu) {
+      mergedSettings.navigationMenus = {
+        ...mergedSettings.navigationMenus,
+        topNetworkMenu: mergedSettings.navigationMenus.topNetworkMenu.map((item) =>
+          item.labelEn === 'Samachar Setu'
+            ? {
+                ...item,
+                labelEn: 'Livenow24x7.com',
+                labelHi: item.labelHi === 'समाचार सेतु' ? 'Livenow24x7.com' : item.labelHi,
+              }
+            : item
+        ),
+      };
+    }
+    migratedBrand = true;
+  }
+
   const hydrated: RuntimeCmsStore = {
     version: typeof parsed.version === 'number' ? parsed.version : 1,
     initializedAt: typeof parsed.initializedAt === 'string' ? parsed.initializedAt : defaults.initializedAt,
@@ -252,13 +303,17 @@ export function loadCmsStoreFromDisk(dataDir: string): {
     media: Array.isArray(parsed.media) ? parsed.media : defaults.media,
     redirects: Array.isArray(parsed.redirects) ? parsed.redirects : defaults.redirects,
     activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : defaults.activityLogs,
-    settings: parsed.settings ? { ...defaults.settings, ...parsed.settings } : defaults.settings,
+    settings: mergedSettings,
     cmsUsers: Array.isArray(parsed.cmsUsers) ? parsed.cmsUsers : defaults.cmsUsers,
     claimedAdminHash: parsed.claimedAdminHash ?? null,
     sessions,
     searchQueries,
     pageViews: typeof parsed.pageViews === 'number' ? parsed.pageViews : defaults.pageViews,
   };
+
+  if (migratedBrand) {
+    saveCmsStoreToDisk(hydrated, dataDir);
+  }
 
   return { store: hydrated, loadedFromDisk: true };
 }

@@ -624,7 +624,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           campaignId: (ad.campaignId || ad.id).slice(0, 80),
           campaignName: (ad.campaignName || ad.name).slice(0, 120),
           advertiserId: (ad.advertiserId || 'house-editorial').slice(0, 80),
-          advertiserName: (ad.advertiserName || 'Samachar Setu').slice(0, 120),
+          advertiserName: (ad.advertiserName || 'Livenow24x7.com').slice(0, 120),
           placement: ad.placement,
           provider: ad.provider,
           format: ad.format || 'banner',

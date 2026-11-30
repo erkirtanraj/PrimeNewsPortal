@@ -181,7 +181,7 @@ export function buildSandboxedAdSrcDoc(adCode: string): string {
 </html>`;
 }
 
-export const SAMPLE_HTML_AD_CODE = `<a href="https://samacharsetu.in" style="display:flex;align-items:center;justify-content:space-between;width:100%;height:100%;padding:14px 20px;background:linear-gradient(120deg,#0f172a 0%,#1e3a8a 60%,#b91c1c 100%);color:#ffffff;text-decoration:none;border-radius:4px;">
+export const SAMPLE_HTML_AD_CODE = `<a href="https://livenow24x7.com" style="display:flex;align-items:center;justify-content:space-between;width:100%;height:100%;padding:14px 20px;background:linear-gradient(120deg,#0f172a 0%,#1e3a8a 60%,#b91c1c 100%);color:#ffffff;text-decoration:none;border-radius:4px;">
   <div>
     <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.85;">Sponsored Partner Spotlight</div>
     <div style="font-size:18px;font-weight:700;margin-top:4px;">Digital India Cloud & AI Summit 2026</div>

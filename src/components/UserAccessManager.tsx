@@ -687,7 +687,7 @@ export function UserAccessManager({
                     required
                     value={newForm.email}
                     onChange={(e) => setNewForm((p) => ({ ...p, email: e.target.value }))}
-                    placeholder="neha.patna@samacharsetu.in"
+                    placeholder="neha.patna@livenow24x7.com"
                     className="w-full h-9 px-3 bg-neutral-50 dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
                   />
                 </div>

@@ -432,7 +432,7 @@ export function AuthorProfilePage() {
 
           <div className="border-t border-neutral-200 dark:border-neutral-800 pt-5 space-y-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-              {lang === 'hi' ? 'अभी ट्रेंडिंग' : 'Trending Across Samachar Setu'}
+              {lang === 'hi' ? 'अभी ट्रेंडिंग' : 'Trending Across Livenow24x7.com'}
             </h2>
             <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
               {trendingSidebar.map((item, idx) => (

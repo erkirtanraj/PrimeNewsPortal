@@ -203,11 +203,24 @@ export function Header() {
     window.speechSynthesis.speak(utterance);
   };
 
-  const brandTopWord = lang === 'hi' ? settings.brandNameHi.split(' ')[0] || 'समाचार' : settings.brandNameEn.split(' ')[0] || 'SAMACHAR';
-  const brandBottomWord =
-    lang === 'hi'
-      ? settings.brandNameHi.split(' ').slice(1).join(' ') || 'सेतु'
-      : settings.brandNameEn.split(' ').slice(1).join(' ') || 'SETU';
+  const rawBrand = (lang === 'hi' ? settings.brandNameHi : settings.brandNameEn).trim() || 'Livenow24x7.com';
+  let brandTopWord = rawBrand;
+  let brandBottomWord = '';
+  if (rawBrand.includes(' ')) {
+    const parts = rawBrand.split(/\s+/);
+    brandTopWord = parts[0];
+    brandBottomWord = parts.slice(1).join(' ');
+  } else {
+    const alphaNumMatch = rawBrand.match(/^([A-Za-z]+)(\d.*)$/);
+    if (alphaNumMatch) {
+      brandTopWord = alphaNumMatch[1];
+      brandBottomWord = alphaNumMatch[2];
+    } else if (rawBrand.includes('.')) {
+      const dotIdx = rawBrand.lastIndexOf('.');
+      brandTopWord = rawBrand.slice(0, dotIdx);
+      brandBottomWord = rawBrand.slice(dotIdx);
+    }
+  }
 
   return (
     <>
@@ -351,9 +364,11 @@ export function Header() {
               <span className="rgb-brand-crest-inner font-editorial font-extrabold text-[13px] sm:text-[16px] tracking-tight text-white whitespace-nowrap drop-shadow-xs">
                 {brandTopWord}
               </span>
-              <span className="rgb-brand-crest-inner font-editorial font-black text-[13px] sm:text-[16px] tracking-tight text-amber-200 whitespace-nowrap -mt-0.5 drop-shadow-xs">
-                {brandBottomWord}
-              </span>
+              {brandBottomWord && (
+                <span className="rgb-brand-crest-inner font-editorial font-black text-[11px] sm:text-[13px] tracking-tight text-amber-200 whitespace-nowrap -mt-0.5 drop-shadow-xs">
+                  {brandBottomWord}
+                </span>
+              )}
             </Link>
           </div>
 

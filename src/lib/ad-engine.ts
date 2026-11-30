@@ -546,7 +546,7 @@ export function buildAdAnalyticsSummary(params: {
     estimatedRevenueInr = Number((estimatedRevenueInr + adRev).toFixed(2));
 
     const advId = ad.advertiserId || 'house-editorial';
-    const advName = ad.advertiserName || (ad.provider === 'house' ? 'Samachar Setu House' : `${ad.provider.toUpperCase()} Network`);
+    const advName = ad.advertiserName || (ad.provider === 'house' ? 'Livenow24x7.com House' : `${ad.provider.toUpperCase()} Network`);
     const advEntry = byAdvertiserMap.get(advId) || {
       advertiserId: advId,
       advertiserName: advName,

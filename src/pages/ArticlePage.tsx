@@ -406,9 +406,9 @@ export function ArticlePage() {
               <p className="text-xs text-amber-950/90 dark:text-amber-100/90 leading-relaxed">
                 {lang === 'hi'
                   ? article.sponsorDisclaimerHi ||
-                    'यह एक प्रायोजित सामग्री है जिसे व्यावसायिक साझेदार के सहयोग से प्रस्तुत किया गया है। समाचार सेतु का संपादकीय डेस्क इसके निर्माण में शामिल नहीं है।'
+                    'यह एक प्रायोजित सामग्री है जिसे व्यावसायिक साझेदार के सहयोग से प्रस्तुत किया गया है। Livenow24x7.com का संपादकीय डेस्क इसके निर्माण में शामिल नहीं है।'
                   : article.sponsorDisclaimerEn ||
-                    'This is a paid partner feature produced with a commercial sponsor. Samachar Setu newsroom editors were not involved in its creation.'}
+                    'This is a paid partner feature produced with a commercial sponsor. Livenow24x7.com newsroom editors were not involved in its creation.'}
               </p>
             </aside>
           )}

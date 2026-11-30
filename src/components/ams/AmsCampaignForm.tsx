@@ -67,7 +67,7 @@ export function createEmptyCampaignForm(): AmsCampaignFormValues {
   return {
     name: '',
     campaignName: '',
-    advertiserName: 'Samachar Setu Editorial',
+    advertiserName: 'Livenow24x7.com Editorial',
     advertiserContact: '',
     provider: 'direct',
     format: 'banner',
@@ -480,7 +480,7 @@ export function AmsCampaignForm({
               id="ams-gam-path"
               value={form.gamAdUnitPath}
               onChange={(e) => setForm((p) => ({ ...p, gamAdUnitPath: e.target.value }))}
-              placeholder="/12345678/samacharsetu_home_top"
+              placeholder="/12345678/livenow24x7_home_top"
               className="w-full h-9 px-3 font-data bg-white dark:bg-[#0B0E14] border border-neutral-300 dark:border-neutral-700"
             />
           </div>

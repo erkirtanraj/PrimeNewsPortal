@@ -420,7 +420,7 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
             publishedArticlesCount += 1;
             store.activityLogs.unshift({
               id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              actorEmail: 'scheduler@samacharsetu.in',
+              actorEmail: 'scheduler@livenow24x7.com',
               action: 'SCHEDULED_PUBLISHED',
               entityType: 'article',
               entityId: article.id,
@@ -1528,12 +1528,12 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
         ? body.tags.map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 10)
         : [],
       authorId: session.userId,
-      authorName: String(body.authorName || session.name || 'Samachar Setu Bureau').trim().slice(0, 100),
+      authorName: String(body.authorName || session.name || 'Livenow24x7.com Bureau').trim().slice(0, 100),
       authorRole: String(body.authorRole || 'Editorial Desk').trim().slice(0, 100),
       featuredImage: sanitizeSafeUrl(body.featuredImage) !== '#' ? sanitizeSafeUrl(body.featuredImage) : store.media[0]?.url || '',
       imageAlt: String(body.imageAlt || body.titleEn).trim().slice(0, 240),
       imageCaption: String(body.imageCaption || '').trim().slice(0, 300),
-      imageCredit: String(body.imageCredit || 'Samachar Setu Bureau').trim().slice(0, 140),
+      imageCredit: String(body.imageCredit || 'Livenow24x7.com Bureau').trim().slice(0, 140),
       status,
       language: ['both', 'hi', 'en'].includes(body.language) ? body.language : 'both',
       isBreaking: Boolean(body.isBreaking),
@@ -2105,7 +2105,7 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
       altHi: String(altEn || title || 'संपादकीय तस्वीर').slice(0, 200),
       captionEn: String(captionEn || '').slice(0, 240),
       captionHi: String(captionEn || '').slice(0, 240),
-      credit: String(credit || 'Samachar Setu').slice(0, 100),
+      credit: String(credit || 'Livenow24x7.com').slice(0, 100),
       width: 1200,
       height: 800,
       active: true,
@@ -2384,7 +2384,7 @@ export async function startServer(): Promise<http.Server | null> {
 
   const server = app.listen(config.port, config.host, () => {
     console.log(
-      `Samachar Setu (${config.nodeEnv}) running on http://${config.host}:${config.port}`
+      `Livenow24x7.com (${config.nodeEnv}) running on http://${config.host}:${config.port}`
     );
   });
 
@@ -2392,7 +2392,7 @@ export async function startServer(): Promise<http.Server | null> {
   const gracefulShutdown = (signal: string) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log(`Received ${signal}; shutting down Samachar Setu server gracefully...`);
+    console.log(`Received ${signal}; shutting down Livenow24x7.com server gracefully...`);
     cleanup();
     const forceTimer = setTimeout(() => {
       console.error('Graceful shutdown timed out; exiting process.');
@@ -2424,7 +2424,7 @@ const isRunningUnderTestRunner =
 
 if (!isRunningUnderTestRunner) {
   startServer().catch((err) => {
-    console.error('Failed to start Samachar Setu server:', err instanceof Error ? err.message : err);
+    console.error('Failed to start Livenow24x7.com server:', err instanceof Error ? err.message : err);
     process.exit(1);
   });
 }

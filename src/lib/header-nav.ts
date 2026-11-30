@@ -521,7 +521,7 @@ export function resolveTrendingTopicTabs(
       let query: string | undefined;
       if (item.to.startsWith('/search?')) {
         try {
-          const parsed = new URL(item.to, 'https://samacharsetu.in');
+          const parsed = new URL(item.to, 'https://livenow24x7.com');
           query = parsed.searchParams.get('q') || undefined;
         } catch {
           query = undefined;

@@ -83,7 +83,7 @@ export function validateEnvironment(
   let appUrl = `http://localhost:${port}`;
   if (isProd) {
     if (!rawAppUrl || isPlaceholderUrl(rawAppUrl)) {
-      errors.push('APP_URL must be set to your live HTTPS domain in production (e.g. https://samacharsetu.in).');
+      errors.push('APP_URL must be set to your live HTTPS domain in production (e.g. https://livenow24x7.com).');
     } else {
       try {
         const parsed = new URL(rawAppUrl);

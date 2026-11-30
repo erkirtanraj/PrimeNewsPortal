@@ -122,7 +122,7 @@ export function VideoPage({ isLiveTv = false }: { isLiveTv?: boolean }) {
             </h1>
             <p className="text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {lang === 'hi'
-                ? 'समाचार सेतु 24x7 न्यूज़ डेस्क से संसद, राज्यों, अर्थव्यवस्था और खेल के लाइव बुलेटिन।'
+                ? 'Livenow24x7.com न्यूज़ डेस्क से संसद, राज्यों, अर्थव्यवस्था और खेल के लाइव बुलेटिन।'
                 : 'Continuous bulletin coverage from Parliament, state bureaus, markets, and sports desks.'}
             </p>
           </div>

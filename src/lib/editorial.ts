@@ -550,10 +550,10 @@ export function buildAuthorProfiles(
         roleHi: art.authorRoleHi || art.authorRole || 'संवाददाता',
         bioEn:
           art.authorBio ||
-          `${art.authorRole || 'Correspondent'} reporting on ${art.categorySlug.replace(/-/g, ' ')} for Samachar Setu.`,
+          `${art.authorRole || 'Correspondent'} reporting on ${art.categorySlug.replace(/-/g, ' ')} for Livenow24x7.com.`,
         bioHi:
           art.authorBioHi ||
-          `${art.authorName} समाचार सेतु के लिए प्रमुख क्षेत्रीय और राष्ट्रीय समाचारों की रिपोर्टिंग करते हैं।`,
+          `${art.authorName} Livenow24x7.com के लिए प्रमुख क्षेत्रीय और राष्ट्रीय समाचारों की रिपोर्टिंग करते हैं।`,
         location: inferredLocation || 'New Delhi',
         avatarUrl: art.authorAvatar,
         expertise: Array.from(
@@ -611,7 +611,7 @@ export function buildAuthorProfileJsonLd(
       ...(author.avatarUrl ? { image: author.avatarUrl } : {}),
       worksFor: {
         '@type': 'NewsMediaOrganization',
-        name: 'Samachar Setu',
+        name: 'Livenow24x7.com',
       },
       knowsAbout: author.expertise,
     },

@@ -60,8 +60,8 @@ export function AdvertisePage() {
     title: `${lang === 'hi' ? 'हमारे साथ विज्ञापन दें' : 'Advertise With Us'} | ${settings.brandNameEn}`,
     description:
       lang === 'hi'
-        ? 'समाचार सेतु पर प्रत्यक्ष विज्ञापन अभियान बुक करें, क्रिएटिव अपलोड करें और वास्तविक प्रदर्शन ट्रैक करें।'
-        : 'Book direct advertising campaigns on Samachar Setu, upload responsive banners, and track verified impressions and clicks.',
+        ? 'Livenow24x7.com पर प्रत्यक्ष विज्ञापन अभियान बुक करें, क्रिएटिव अपलोड करें और वास्तविक प्रदर्शन ट्रैक करें।'
+        : 'Book direct advertising campaigns on Livenow24x7.com, upload responsive banners, and track verified impressions and clicks.',
     canonicalPath: '/advertise',
   });
 
