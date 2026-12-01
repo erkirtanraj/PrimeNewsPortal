@@ -419,10 +419,17 @@
         "brandNameEn": { "type": "string", "minLength": 2, "maxLength": 80 },
         "brandNameHi": { "type": "string", "minLength": 2, "maxLength": 80 },
         "accentColor": { "type": "string", "maxLength": 20 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "editorialPhone": { "type": "string", "maxLength": 40 },
+        "officeAddress": { "type": "string", "maxLength": 260 },
+        "socialLinks": { "type": "object" },
         "liveTvActive": { "type": "boolean" },
         "liveTvStreamUrl": { "type": "string", "maxLength": 500 },
         "homepageSections": { "type": "array" },
         "navigationMenus": { "type": "object" },
+        "sitePages": { "type": "array" },
+        "footerConfig": { "type": "object" },
+        "userAccountPage": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["brandNameEn", "brandNameHi", "accentColor", "updatedAt"]

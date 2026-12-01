@@ -37,6 +37,7 @@ import {
 } from 'recharts';
 import { AdminAdsPanel } from '../components/AdminAdsPanel';
 import { MenuManagerPanel } from '../components/admin/MenuManagerPanel';
+import { SitePagesManager } from '../components/admin/SitePagesManager';
 import { UserAccessManager } from '../components/UserAccessManager';
 import { usePortal } from '../context/PortalContext';
 import { useDocumentSeo } from '../hooks/useDocumentSeo';
@@ -74,6 +75,7 @@ type AdminTab =
   | 'ads'
   | 'media'
   | 'seo'
+  | 'pages'
   | 'users'
   | 'settings';
 
@@ -525,7 +527,7 @@ export function AdminDashboard() {
       body: JSON.stringify(nextSettings),
     });
     if (res.ok) {
-      showToast('Portal settings, menus, and homepage configuration saved.');
+      showToast('Portal settings, pages, footer, and menus saved.');
       await Promise.all([loadOverview(), refreshCatalog()]);
     }
   };
@@ -626,6 +628,7 @@ export function AdminDashboard() {
     { id: 'ads', label: 'Advertisements', icon: <Megaphone className="w-4 h-4" /> },
     { id: 'media', label: 'Media Library', icon: <ImageIcon className="w-4 h-4" /> },
     { id: 'seo', label: 'SEO & Redirects', icon: <Globe className="w-4 h-4" /> },
+    { id: 'pages', label: 'Pages & Footer', icon: <FileText className="w-4 h-4" /> },
     { id: 'users', label: 'Users & Access', icon: <Users className="w-4 h-4" /> },
     { id: 'settings', label: 'Settings & Roles', icon: <Settings className="w-4 h-4" /> },
   ];
@@ -2411,7 +2414,17 @@ export function AdminDashboard() {
                 </div>
               )}
 
-              {/* 12. USER-BY-USER ACCESS LEVEL MANAGEMENT */}
+              {/* 12. SITE PAGES, FOOTER & USER ACCOUNT INFO */}
+              {activeTab === 'pages' && settingsDraft && (
+                <SitePagesManager
+                  settings={settingsDraft}
+                  categories={data.categories}
+                  onChange={setSettingsDraft}
+                  onSave={saveSettings}
+                />
+              )}
+
+              {/* 13. USER-BY-USER ACCESS LEVEL MANAGEMENT */}
               {activeTab === 'users' && canManageUsers && (
                 <UserAccessManager
                   users={data.users || []}
@@ -2428,7 +2441,7 @@ export function AdminDashboard() {
                 />
               )}
 
-              {/* 13. SITE SETTINGS, ROLES & ACTIVITY LOGS */}
+              {/* 14. SITE SETTINGS, ROLES & ACTIVITY LOGS */}
               {activeTab === 'settings' && settingsDraft && (
                 <div className="space-y-6">
                   <div className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-6 space-y-4 text-xs">

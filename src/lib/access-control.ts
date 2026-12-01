@@ -330,6 +330,7 @@ export const TAB_REQUIRED_PERMISSIONS: Record<string, PermissionKey[]> = {
   ],
   media: ['media.manage'],
   seo: ['seo.manage'],
+  pages: ['settings.manage'],
   users: ['users.manage'],
   settings: ['settings.manage'],
 };

@@ -280,6 +280,87 @@ export interface NavigationMenusConfig {
   trendingTopicsMenu: MenuItemConfig[];
 }
 
+export interface PageContentSection {
+  id: string;
+  headingEn: string;
+  headingHi: string;
+  bodyEn: string;
+  bodyHi: string;
+}
+
+export interface EditablePageConfig {
+  slug: string;
+  titleEn: string;
+  titleHi: string;
+  subtitleEn?: string;
+  subtitleHi?: string;
+  seoDescription?: string;
+  enabled: boolean;
+  isSystem?: boolean;
+  showContactBox?: boolean;
+  showContactForm?: boolean;
+  contactFormHeadingEn?: string;
+  contactFormHeadingHi?: string;
+  contactSuccessMessageEn?: string;
+  contactSuccessMessageHi?: string;
+  sections: PageContentSection[];
+  updatedAt?: string;
+}
+
+export interface FooterLinkItem {
+  id: string;
+  labelEn: string;
+  labelHi: string;
+  to: string;
+  enabled: boolean;
+  order: number;
+  highlight?: boolean;
+  openInNewTab?: boolean;
+}
+
+export interface FooterConfig {
+  aboutTextEn: string;
+  aboutTextHi: string;
+  showRegionalDesks: boolean;
+  regionalHeadingEn: string;
+  regionalHeadingHi: string;
+  sectionsHeadingEn: string;
+  sectionsHeadingHi: string;
+  sectionLinks: FooterLinkItem[];
+  policiesHeadingEn: string;
+  policiesHeadingHi: string;
+  policyLinks: FooterLinkItem[];
+  copyrightTextEn: string;
+  copyrightTextHi: string;
+  showUtilityLinks: boolean;
+  showSocialLinks: boolean;
+}
+
+export interface UserAccountPageConfig {
+  kickerEn: string;
+  kickerHi: string;
+  titleEn: string;
+  titleHi: string;
+  guestSubtitleEn: string;
+  guestSubtitleHi: string;
+  preferencesHeadingEn: string;
+  preferencesHeadingHi: string;
+  notificationsLabelEn: string;
+  notificationsLabelHi: string;
+  feedHeadingEn: string;
+  feedHeadingHi: string;
+  bookmarksHeadingEn: string;
+  bookmarksHeadingHi: string;
+  historyHeadingEn: string;
+  historyHeadingHi: string;
+  supportBoxEnabled: boolean;
+  supportTitleEn: string;
+  supportTitleHi: string;
+  supportBodyEn: string;
+  supportBodyHi: string;
+  supportEmail: string;
+}
+
 export interface SiteSettings {
   brandNameEn: string;
   brandNameHi: string;
@@ -302,6 +383,9 @@ export interface SiteSettings {
   liveTvChannelName: string;
   homepageSections: HomepageSectionConfig[];
   navigationMenus?: NavigationMenusConfig;
+  sitePages?: EditablePageConfig[];
+  footerConfig?: FooterConfig;
+  userAccountPage?: UserAccountPageConfig;
   updatedAt: string;
 }
 

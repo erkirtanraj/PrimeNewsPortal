@@ -478,16 +478,28 @@ service cloud.firestore {
 
     function isValidSiteSettings(data) {
       return data.keys().hasAll(['brandNameEn', 'brandNameHi', 'accentColor', 'updatedAt'])
-        && data.keys().hasOnly(['brandNameEn', 'brandNameHi', 'taglineEn', 'taglineHi', 'accentColor', 'liveTvActive', 'liveTvStreamUrl', 'homepageSections', 'navigationMenus', 'updatedAt'])
+        && data.keys().hasOnly([
+          'brandNameEn', 'brandNameHi', 'taglineEn', 'taglineHi', 'accentColor',
+          'contactEmail', 'editorialPhone', 'officeAddress', 'socialLinks',
+          'liveTvActive', 'liveTvStreamUrl', 'homepageSections', 'navigationMenus',
+          'sitePages', 'footerConfig', 'userAccountPage', 'updatedAt'
+        ])
         && isNonEmptyString(data.brandNameEn, 80)
         && isNonEmptyString(data.brandNameHi, 80)
         && isOptionalString(data, 'taglineEn', 160)
         && isOptionalString(data, 'taglineHi', 160)
         && isNonEmptyString(data.accentColor, 20)
+        && isOptionalString(data, 'contactEmail', 160)
+        && isOptionalString(data, 'editorialPhone', 40)
+        && isOptionalString(data, 'officeAddress', 260)
+        && (!('socialLinks' in data) || data.socialLinks is map)
         && (!('liveTvActive' in data) || data.liveTvActive is bool)
         && isOptionalString(data, 'liveTvStreamUrl', 500)
         && (!('homepageSections' in data) || (data.homepageSections is list && data.homepageSections.size() <= 20))
         && (!('navigationMenus' in data) || data.navigationMenus is map)
+        && (!('sitePages' in data) || (data.sitePages is list && data.sitePages.size() <= 30))
+        && (!('footerConfig' in data) || data.footerConfig is map)
+        && (!('userAccountPage' in data) || data.userAccountPage is map)
         && isNonEmptyString(data.updatedAt, 64);
     }
 

@@ -47,25 +47,25 @@ var DEFAULT_CATEGORIES = [
   { id: "cat-videos", slug: "video-news", nameEn: "Video News", nameHi: "\u0935\u0940\u0921\u093F\u092F\u094B", descriptionEn: "Ground reports, debates, explainers, and short news reels.", descriptionHi: "\u0917\u094D\u0930\u093E\u0909\u0902\u0921 \u0930\u093F\u092A\u094B\u0930\u094D\u091F, \u092C\u0939\u0938, \u090F\u0915\u094D\u0938\u092A\u094D\u0932\u0947\u0928\u0930 \u0914\u0930 \u0936\u0949\u0930\u094D\u091F \u0928\u094D\u092F\u0942\u091C\u093C \u0930\u0940\u0932\u094D\u0938\u0964", isRegional: false, commentsEnabled: true, order: 26 }
 ];
 var DEFAULT_SITE_SETTINGS = {
-  brandNameEn: "Samachar Setu",
-  brandNameHi: "\u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941",
+  brandNameEn: "Livenow24x7.com",
+  brandNameHi: "Livenow24x7.com",
   taglineEn: "Independent Indian Digital Journalism \xB7 Hindi & English",
   taglineHi: "\u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u092D\u093E\u0930\u0924\u0940\u092F \u0921\u093F\u091C\u093F\u091F\u0932 \u092A\u0924\u094D\u0930\u0915\u093E\u0930\u093F\u0924\u093E \xB7 \u0939\u093F\u0928\u094D\u0926\u0940 \u090F\u0935\u0902 \u0905\u0902\u0917\u094D\u0930\u0947\u091C\u093C\u0940",
   accentColor: "#b91c1c",
-  contactEmail: "editorial@samacharsetu.in",
+  contactEmail: "editorial@livenow24x7.com",
   editorialPhone: "+91-11-4090-2200",
   officeAddress: "Newsroom Desk, 14 Bahadur Shah Zafar Marg, New Delhi 110002",
   socialLinks: {
-    x: "https://x.com/samacharsetu",
-    facebook: "https://facebook.com/samacharsetu",
-    youtube: "https://youtube.com/@samacharsetu",
-    whatsapp: "https://whatsapp.com/channel/samacharsetu"
+    x: "https://x.com/livenow24x7",
+    facebook: "https://facebook.com/livenow24x7",
+    youtube: "https://youtube.com/@livenow24x7",
+    whatsapp: "https://whatsapp.com/channel/livenow24x7"
   },
-  liveTvTitleEn: "Samachar Setu 24x7 Newsroom Broadcast \u2014 Winter Session & National Bulletin",
-  liveTvTitleHi: "\u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941 24x7 \u0928\u094D\u092F\u0942\u091C\u093C \u0930\u0942\u092E \u092A\u094D\u0930\u0938\u093E\u0930\u0923 \u2014 \u0936\u0940\u0924\u0915\u093E\u0932\u0940\u0928 \u0938\u0924\u094D\u0930 \u0914\u0930 \u0930\u093E\u0937\u094D\u091F\u094D\u0930\u0940\u092F \u092C\u0941\u0932\u0947\u091F\u093F\u0928",
+  liveTvTitleEn: "Livenow24x7.com Newsroom Broadcast \u2014 Winter Session & National Bulletin",
+  liveTvTitleHi: "Livenow24x7.com \u0928\u094D\u092F\u0942\u091C\u093C \u0930\u0942\u092E \u092A\u094D\u0930\u0938\u093E\u0930\u0923 \u2014 \u0936\u0940\u0924\u0915\u093E\u0932\u0940\u0928 \u0938\u0924\u094D\u0930 \u0914\u0930 \u0930\u093E\u0937\u094D\u091F\u094D\u0930\u0940\u092F \u092C\u0941\u0932\u0947\u091F\u093F\u0928",
   liveTvStreamUrl: "https://www.youtube.com/embed/jfKfPfyJRdk?rel=0",
   liveTvActive: true,
-  liveTvChannelName: "Samachar Setu Live HD",
+  liveTvChannelName: "Livenow24x7.com Live HD",
   homepageSections: [
     { id: "sec-lead", key: "lead_grid", titleEn: "Top Headlines & Lead Desk", titleHi: "\u092A\u094D\u0930\u092E\u0941\u0916 \u0938\u0941\u0930\u094D\u0916\u093F\u092F\u093E\u0901 \u0914\u0930 \u092C\u0921\u093C\u0940 \u0916\u093C\u092C\u0930\u0947\u0902", enabled: true, limit: 6, order: 1 },
     { id: "sec-trending", key: "trending_strip", titleEn: "Trending & Most Read", titleHi: "\u091F\u094D\u0930\u0947\u0902\u0921\u093F\u0902\u0917 \u0914\u0930 \u0938\u092C\u0938\u0947 \u091C\u093C\u094D\u092F\u093E\u0926\u093E \u092A\u0922\u093C\u0940 \u0917\u0908", enabled: true, limit: 5, order: 2 },
@@ -135,7 +135,7 @@ Opposition floor leaders pressed for mandatory quarterly environmental audits an
     featuredImage: IMG_PARLIAMENT,
     imageAlt: "New Delhi Parliament House and Kartavya Path illuminated at golden hour dusk",
     imageCaption: "Lawmakers and citizens gather along Kartavya Path outside the Parliament complex ahead of the final vote in New Delhi.",
-    imageCredit: "Samachar Setu Photo Bureau / New Delhi",
+    imageCredit: "Livenow24x7.com Photo Bureau / New Delhi",
     status: "published",
     language: "both",
     isBreaking: true,
@@ -195,7 +195,7 @@ Railway Board officials noted that regular overnight passenger bookings linking 
     featuredImage: IMG_RAIL,
     imageAlt: "Modern Indian high-speed electric express train crossing a concrete valley viaduct at sunrise",
     imageCaption: "The 16-coach sleeper prototype glides over the river valley viaduct during morning oscillation tests.",
-    imageCredit: "Samachar Setu / Patna Desk",
+    imageCredit: "Livenow24x7.com / Patna Desk",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -242,7 +242,7 @@ Holding the new pink ball back until the twilight dew settled proved decisive. T
     featuredImage: IMG_CRICKET,
     imageAlt: "Packed Indian international cricket stadium under bright floodlights during a night match",
     imageCaption: "Capacity crowd rises under the floodlights during the decisive final hour of the Day-Night Test.",
-    imageCredit: "Samachar Setu Sports Wire",
+    imageCredit: "Livenow24x7.com Sports Wire",
     status: "published",
     language: "both",
     isBreaking: true,
@@ -285,7 +285,7 @@ Banking and payment-infrastructure equities led gains on Dalal Street, with the 
     featuredImage: IMG_FINANCE,
     imageAlt: "Mumbai coastal financial skyline in crisp morning sunlight",
     imageCaption: "Mumbai\u2019s financial corridor sees heightened institutional activity following the RBI cross-border liquidity announcement.",
-    imageCredit: "Samachar Setu / Mumbai Bureau",
+    imageCredit: "Livenow24x7.com / Mumbai Bureau",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -327,7 +327,7 @@ Three new chip-verification laboratories will open across IIT campuses and regio
     featuredImage: IMG_TECH,
     imageAlt: "Indian semiconductor engineers examining a silicon wafer in a Bengaluru cleanroom laboratory",
     imageCaption: "Verification engineers inspect silicon wafer dies inside the Bengaluru cleanroom facility.",
-    imageCredit: "Samachar Setu / Bengaluru Desk",
+    imageCredit: "Livenow24x7.com / Bengaluru Desk",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -367,7 +367,7 @@ Traditional boatmen cooperatives receive 75% capital subsidies and zero-interest
     featuredImage: IMG_GHATS,
     imageAlt: "Historic sandstone river ghats and wooden boats along the Ganges at dawn in Varanasi",
     imageCaption: "Morning sunlight across the sandstone riverfront where solar-assisted river transport is being phased in.",
-    imageCredit: "Samachar Setu / UP Bureau",
+    imageCredit: "Livenow24x7.com / UP Bureau",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -413,7 +413,7 @@ Candidates from Bihar, Uttar Pradesh, Jharkhand, Rajasthan, and Maharashtra will
     featuredImage: IMG_RAIL,
     imageAlt: "High-speed Indian train symbolizing railway recruitment and modern rail careers",
     imageCaption: "New technical vacancies focus heavily on Kavach signaling and semi-high-speed rolling stock maintenance.",
-    imageCredit: "Samachar Setu Education Desk",
+    imageCredit: "Livenow24x7.com Education Desk",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -453,7 +453,7 @@ Two hundred new reference-grade particulate sensors now publish open 15-minute r
     featuredImage: IMG_PARLIAMENT,
     imageAlt: "Evening traffic and commuters along Kartavya Path in New Delhi",
     imageCaption: "Central Delhi commuter corridors receive priority electric feeder integration ahead of peak winter.",
-    imageCredit: "Samachar Setu / Delhi Desk",
+    imageCredit: "Livenow24x7.com / Delhi Desk",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -490,7 +490,7 @@ Partner steelmakers committed to funding modern metallurgy and clean-energy labs
     featuredImage: IMG_TECH,
     imageAlt: "Industrial engineering team reviewing precision instrumentation for Jharkhand clean tech",
     imageCaption: "Clean-energy process control engineers collaborate on industrial decarbonization systems.",
-    imageCredit: "Samachar Setu / Ranchi Desk",
+    imageCredit: "Livenow24x7.com / Ranchi Desk",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -524,7 +524,7 @@ Partner steelmakers committed to funding modern metallurgy and clean-energy labs
     featuredImage: IMG_GHATS,
     imageAlt: "Golden morning light symbolizing Rajasthan heritage and solar energy growth",
     imageCaption: "High-irradiance western corridors continue to lead India\u2019s renewable storage expansion.",
-    imageCredit: "Samachar Setu / Jaipur Desk",
+    imageCredit: "Livenow24x7.com / Jaipur Desk",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -558,7 +558,7 @@ Partner steelmakers committed to funding modern metallurgy and clean-energy labs
     featuredImage: IMG_FINANCE,
     imageAlt: "Mumbai coastline highway and financial district skyline",
     imageCaption: "Commuter traffic along Mumbai\u2019s coastal arteries prepares for seamless integration with the new Pune expressway link.",
-    imageCredit: "Samachar Setu / Mumbai Bureau",
+    imageCredit: "Livenow24x7.com / Mumbai Bureau",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -593,11 +593,11 @@ Rebuilding newsrooms around bilingual clarity, open corrections, and rigorous ve
     tags: ["opinion", "editorial", "journalism", "economy", "india"],
     authorId: "author-editor",
     authorName: "Rajeshwar Kulkarni",
-    authorRole: "Editor-in-Chief, Samachar Setu",
+    authorRole: "Editor-in-Chief, Livenow24x7.com",
     featuredImage: IMG_PARLIAMENT,
     imageAlt: "New Delhi twilight panorama symbolizing Indian democracy and public institutions",
     imageCaption: "Public institutions and regional economies increasingly intersect in India\u2019s tier-2 and tier-3 corridors.",
-    imageCredit: "Samachar Setu Editorial Desk",
+    imageCredit: "Livenow24x7.com Editorial Desk",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -630,7 +630,7 @@ Rebuilding newsrooms around bilingual clarity, open corrections, and rigorous ve
     featuredImage: IMG_TECH,
     imageAlt: "Engineers verifying open digital systems in cleanroom lab",
     imageCaption: "Open-protocol engineering teams play a central role in cross-border digital interoperability.",
-    imageCredit: "Samachar Setu International Desk",
+    imageCredit: "Livenow24x7.com International Desk",
     status: "published",
     language: "both",
     isBreaking: false,
@@ -663,7 +663,7 @@ Rebuilding newsrooms around bilingual clarity, open corrections, and rigorous ve
     featuredImage: IMG_FINANCE,
     imageAlt: "Mumbai skyline economic briefing",
     imageCaption: "Pre-budget analyst consultations in Mumbai.",
-    imageCredit: "Samachar Setu Economy Desk",
+    imageCredit: "Livenow24x7.com Economy Desk",
     status: "scheduled",
     language: "both",
     isBreaking: false,
@@ -712,7 +712,7 @@ Bharat GreenGrid Energy plans to extend modular microgrid clusters to 400 additi
     categorySlug: "business-news",
     tags: ["sponsored", "solar-energy", "agritech", "rural-infrastructure"],
     authorId: "partner-brand-studio",
-    authorName: "Samachar Setu Brand Studio",
+    authorName: "Livenow24x7.com Brand Studio",
     authorRole: "Commercial Partner Content",
     featuredImage: IMG_TECH,
     imageAlt: "Clean energy engineering team inspecting solar microgrid electronics",
@@ -726,9 +726,9 @@ Bharat GreenGrid Energy plans to extend modular microgrid clusters to 400 additi
     isEditorsPick: false,
     isSponsored: true,
     sponsorName: "Bharat GreenGrid Energy Pvt. Ltd.",
-    sponsorUrl: "https://samacharsetu.in/advertise",
-    sponsorDisclaimerEn: "Sponsored Partner Content \u2014 Paid for and presented by Bharat GreenGrid Energy Pvt. Ltd. Samachar Setu newsroom editors were not involved in creating this feature.",
-    sponsorDisclaimerHi: "\u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u092A\u093E\u0930\u094D\u091F\u0928\u0930 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u2014 \u092F\u0939 \u0932\u0947\u0916 Bharat GreenGrid Energy Pvt. Ltd. \u0926\u094D\u0935\u093E\u0930\u093E \u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u0939\u0948\u0964 \u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941 \u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u091F\u0940\u092E \u0907\u0938\u0915\u0947 \u0928\u093F\u0930\u094D\u092E\u093E\u0923 \u092E\u0947\u0902 \u0936\u093E\u092E\u093F\u0932 \u0928\u0939\u0940\u0902 \u0925\u0940\u0964",
+    sponsorUrl: "https://livenow24x7.com/advertise",
+    sponsorDisclaimerEn: "Sponsored Partner Content \u2014 Paid for and presented by Bharat GreenGrid Energy Pvt. Ltd. Livenow24x7.com newsroom editors were not involved in creating this feature.",
+    sponsorDisclaimerHi: "\u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u092A\u093E\u0930\u094D\u091F\u0928\u0930 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u2014 \u092F\u0939 \u0932\u0947\u0916 Bharat GreenGrid Energy Pvt. Ltd. \u0926\u094D\u0935\u093E\u0930\u093E \u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u0939\u0948\u0964 Livenow24x7.com \u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u091F\u0940\u092E \u0907\u0938\u0915\u0947 \u0928\u093F\u0930\u094D\u092E\u093E\u0923 \u092E\u0947\u0902 \u0936\u093E\u092E\u093F\u0932 \u0928\u0939\u0940\u0902 \u0925\u0940\u0964",
     sponsorCampaignId: "camp-greengrid-2026",
     commentsEnabled: true,
     homepagePriority: 25,
@@ -982,7 +982,7 @@ var DEFAULT_GALLERIES = [
         headlineHi: "\u0915\u0930\u094D\u0924\u0935\u094D\u092F \u092A\u0925 \u0914\u0930 \u0938\u0902\u0938\u0926 \u092A\u0930 \u0938\u0941\u0928\u0939\u0930\u0940 \u0936\u093E\u092E",
         captionEn: "Citizens and press crews gather outside New Delhi\u2019s Parliament complex during the landmark Winter Session vote.",
         captionHi: "\u0936\u0940\u0924\u0915\u093E\u0932\u0940\u0928 \u0938\u0924\u094D\u0930 \u0915\u0947 \u0910\u0924\u093F\u0939\u093E\u0938\u093F\u0915 \u092E\u0924\u0926\u093E\u0928 \u0915\u0947 \u0926\u094C\u0930\u093E\u0928 \u0928\u0908 \u0926\u093F\u0932\u094D\u0932\u0940 \u0938\u0902\u0938\u0926 \u092A\u0930\u093F\u0938\u0930 \u0915\u0947 \u092C\u093E\u0939\u0930 \u0928\u093E\u0917\u0930\u093F\u0915 \u0914\u0930 \u092A\u0924\u094D\u0930\u0915\u093E\u0930\u0964",
-        photographer: "Siddharth Rao / Samachar Setu",
+        photographer: "Siddharth Rao / Livenow24x7.com",
         downloadAllowed: true
       },
       {
@@ -1125,7 +1125,7 @@ var DEFAULT_ADVERTISERS = [
     contactName: "Raghavendra Kulkarni",
     email: "media@bharatgreeninfra.example",
     phone: "+91-22-4901-8800",
-    website: "https://samacharsetu.in/category/business-news",
+    website: "https://livenow24x7.com/category/business-news",
     gstNumber: "27AABCB1234F1Z5",
     status: "active",
     createdAt: "2026-11-20T06:00:00.000Z",
@@ -1137,7 +1137,7 @@ var DEFAULT_ADVERTISERS = [
     contactName: "Meenakshi Iyer",
     email: "partnerships@skillcouncil.example",
     phone: "+91-11-4090-7712",
-    website: "https://samacharsetu.in/category/jobs-employment",
+    website: "https://livenow24x7.com/category/jobs-employment",
     gstNumber: "07AAACS5678M1Z2",
     status: "active",
     createdAt: "2026-11-21T06:00:00.000Z",
@@ -1158,8 +1158,8 @@ var DEFAULT_AD_SETTINGS = {
   defaultNonPersonalizedAds: true,
   dataRetentionDays: 90,
   allowDirectAdvertiserSignup: true,
-  disclosureTextEn: "Advertisements and sponsored partner content on Samachar Setu are strictly separated from independent editorial reporting.",
-  disclosureTextHi: "\u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941 \u092A\u0930 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0914\u0930 \u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u092D\u093E\u0917\u0940\u0926\u093E\u0930 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u092A\u0924\u094D\u0930\u0915\u093E\u0930\u093F\u0924\u093E \u0938\u0947 \u092A\u0942\u0930\u0940 \u0924\u0930\u0939 \u0905\u0932\u0917 \u0930\u0916\u0940 \u091C\u093E\u0924\u0940 \u0939\u0948\u0964",
+  disclosureTextEn: "Advertisements and sponsored partner content on Livenow24x7.com are strictly separated from independent editorial reporting.",
+  disclosureTextHi: "Livenow24x7.com \u092A\u0930 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0914\u0930 \u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u092D\u093E\u0917\u0940\u0926\u093E\u0930 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u092A\u0924\u094D\u0930\u0915\u093E\u0930\u093F\u0924\u093E \u0938\u0947 \u092A\u0942\u0930\u0940 \u0924\u0930\u0939 \u0905\u0932\u0917 \u0930\u0916\u0940 \u091C\u093E\u0924\u0940 \u0939\u0948\u0964",
   privacyPolicyUrl: "/page/privacy-policy",
   updatedAt: "2026-11-28T06:00:00.000Z"
 };
@@ -1200,7 +1200,7 @@ var DEFAULT_ADS = [
     active: true,
     campaignStatus: "active",
     approvalStatus: "approved",
-    approvedBy: "editor@samacharsetu.in",
+    approvedBy: "editor@livenow24x7.com",
     approvedAt: "2026-11-20T09:00:00.000Z",
     impressions: 0,
     clicks: 0,
@@ -1250,7 +1250,7 @@ var DEFAULT_ADS = [
     active: true,
     campaignStatus: "active",
     approvalStatus: "approved",
-    approvedBy: "editor@samacharsetu.in",
+    approvedBy: "editor@livenow24x7.com",
     approvedAt: "2026-11-21T10:00:00.000Z",
     impressions: 0,
     clicks: 0,
@@ -1264,17 +1264,17 @@ var DEFAULT_ADS = [
     id: "ad-in-article",
     name: "In-Article House Policy Brief (Native)",
     campaignId: "cmp-house-briefing",
-    campaignName: "Samachar Setu House Promotions",
+    campaignName: "Livenow24x7.com House Promotions",
     advertiserId: "house-editorial",
-    advertiserName: "Samachar Setu House",
-    advertiserContact: "editorial@samacharsetu.in",
+    advertiserName: "Livenow24x7.com House",
+    advertiserContact: "editorial@livenow24x7.com",
     placement: "article_between_paragraphs",
     provider: "house",
     format: "native",
     creativeType: "text",
     bannerSize: "fluid",
-    headlineEn: "Subscribe to the Samachar Setu Morning Policy Brief",
-    headlineHi: "\u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941 \u092E\u0949\u0930\u094D\u0928\u093F\u0902\u0917 \u092A\u0949\u0932\u093F\u0938\u0940 \u092C\u094D\u0930\u0940\u092B \u0915\u0940 \u0928\u093F\u0903\u0936\u0941\u0932\u094D\u0915 \u0938\u0926\u0938\u094D\u092F\u0924\u093E \u0932\u0947\u0902",
+    headlineEn: "Subscribe to the Livenow24x7.com Morning Policy Brief",
+    headlineHi: "Livenow24x7.com \u092E\u0949\u0930\u094D\u0928\u093F\u0902\u0917 \u092A\u0949\u0932\u093F\u0938\u0940 \u092C\u094D\u0930\u0940\u092B \u0915\u0940 \u0928\u093F\u0903\u0936\u0941\u0932\u094D\u0915 \u0938\u0926\u0938\u094D\u092F\u0924\u093E \u0932\u0947\u0902",
     bodyEn: "Five verified stories from Parliament, states, and markets in your inbox at 7:00 AM IST.",
     bodyHi: "\u0938\u0902\u0938\u0926, \u0930\u093E\u091C\u094D\u092F\u094B\u0902 \u0914\u0930 \u092C\u093E\u091C\u093C\u093E\u0930 \u0915\u0940 \u092A\u093E\u0901\u091A \u092A\u094D\u0930\u092E\u093E\u0923\u093F\u0924 \u0916\u092C\u0930\u0947\u0902 \u0939\u0930 \u0938\u0941\u092C\u0939 7 \u092C\u091C\u0947\u0964",
     ctaEn: "Manage Preferences",
@@ -1292,7 +1292,7 @@ var DEFAULT_ADS = [
     active: true,
     campaignStatus: "active",
     approvalStatus: "approved",
-    approvedBy: "editor@samacharsetu.in",
+    approvedBy: "editor@livenow24x7.com",
     approvedAt: "2026-11-20T09:00:00.000Z",
     impressions: 0,
     clicks: 0,
@@ -1322,8 +1322,8 @@ var DEFAULT_ADS = [
     videoSkipSeconds: 5,
     headlineEn: "Clean Infrastructure Finance 2026 \u2014 Presented by Bharat Clean Infrastructure Fund",
     headlineHi: "\u0938\u094D\u0935\u091A\u094D\u091B \u0907\u0928\u094D\u092B\u094D\u0930\u093E\u0938\u094D\u091F\u094D\u0930\u0915\u094D\u091A\u0930 \u0935\u093F\u0924\u094D\u0924 2026 \u2014 \u092D\u093E\u0930\u0924 \u0915\u094D\u0932\u0940\u0928 \u0907\u0928\u094D\u092B\u094D\u0930\u093E\u0938\u094D\u091F\u094D\u0930\u0915\u094D\u091A\u0930 \u092B\u0902\u0921 \u0926\u094D\u0935\u093E\u0930\u093E \u092A\u094D\u0930\u0938\u094D\u0924\u0941\u0924",
-    bodyEn: "Watch our 5-second partner slate or skip directly to the Samachar Setu broadcast.",
-    bodyHi: "5 \u0938\u0947\u0915\u0902\u0921 \u0915\u093E \u092A\u093E\u0930\u094D\u091F\u0928\u0930 \u0938\u0902\u0926\u0947\u0936 \u0926\u0947\u0916\u0947\u0902 \u092F\u093E \u0938\u0940\u0927\u0947 \u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941 \u092A\u094D\u0930\u0938\u093E\u0930\u0923 \u092A\u0930 \u091C\u093E\u090F\u0901\u0964",
+    bodyEn: "Watch our 5-second partner slate or skip directly to the Livenow24x7.com broadcast.",
+    bodyHi: "5 \u0938\u0947\u0915\u0902\u0921 \u0915\u093E \u092A\u093E\u0930\u094D\u091F\u0928\u0930 \u0938\u0902\u0926\u0947\u0936 \u0926\u0947\u0916\u0947\u0902 \u092F\u093E \u0938\u0940\u0927\u0947 Livenow24x7.com \u092A\u094D\u0930\u0938\u093E\u0930\u0923 \u092A\u0930 \u091C\u093E\u090F\u0901\u0964",
     ctaEn: "Learn More",
     ctaHi: "\u0914\u0930 \u091C\u093E\u0928\u0947\u0902",
     targetUrl: "/category/business-news",
@@ -1339,7 +1339,7 @@ var DEFAULT_ADS = [
     active: true,
     campaignStatus: "active",
     approvalStatus: "approved",
-    approvedBy: "editor@samacharsetu.in",
+    approvedBy: "editor@livenow24x7.com",
     approvedAt: "2026-11-22T09:00:00.000Z",
     impressions: 0,
     clicks: 0,
@@ -1380,7 +1380,7 @@ var DEFAULT_ADS = [
     active: true,
     campaignStatus: "active",
     approvalStatus: "approved",
-    approvedBy: "editor@samacharsetu.in",
+    approvedBy: "editor@livenow24x7.com",
     approvedAt: "2026-11-22T09:00:00.000Z",
     impressions: 0,
     clicks: 0,
@@ -1394,17 +1394,17 @@ var DEFAULT_ADS = [
     id: "ad-mobile-sticky-1",
     name: "Mobile Bottom Sticky Bar (320x50)",
     campaignId: "cmp-house-briefing",
-    campaignName: "Samachar Setu House Promotions",
+    campaignName: "Livenow24x7.com House Promotions",
     advertiserId: "house-editorial",
-    advertiserName: "Samachar Setu House",
-    advertiserContact: "editorial@samacharsetu.in",
+    advertiserName: "Livenow24x7.com House",
+    advertiserContact: "editorial@livenow24x7.com",
     placement: "mobile_bottom_sticky",
     provider: "house",
     format: "house",
     creativeType: "text",
     bannerSize: "320x50",
-    headlineEn: "Advertise with Samachar Setu \u2014 Reach Verified Hindi & English Readers",
-    headlineHi: "\u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941 \u092A\u0930 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0926\u0947\u0902 \u2014 \u0926\u0947\u0936\u092D\u0930 \u0915\u0947 \u092A\u093E\u0920\u0915\u094B\u0902 \u0924\u0915 \u092A\u0939\u0941\u0901\u091A\u0947\u0902",
+    headlineEn: "Advertise with Livenow24x7.com \u2014 Reach Verified Hindi & English Readers",
+    headlineHi: "Livenow24x7.com \u092A\u0930 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0926\u0947\u0902 \u2014 \u0926\u0947\u0936\u092D\u0930 \u0915\u0947 \u092A\u093E\u0920\u0915\u094B\u0902 \u0924\u0915 \u092A\u0939\u0941\u0901\u091A\u0947\u0902",
     bodyEn: "Self-service direct campaigns with transparent analytics.",
     bodyHi: "\u092A\u093E\u0930\u0926\u0930\u094D\u0936\u0940 \u090F\u0928\u093E\u0932\u093F\u091F\u093F\u0915\u094D\u0938 \u0915\u0947 \u0938\u093E\u0925 \u0921\u093E\u092F\u0930\u0947\u0915\u094D\u091F \u0915\u0948\u0902\u092A\u0947\u0928 \u092C\u0941\u0915 \u0915\u0930\u0947\u0902\u0964",
     ctaEn: "Advertise",
@@ -1421,7 +1421,7 @@ var DEFAULT_ADS = [
     active: true,
     campaignStatus: "active",
     approvalStatus: "approved",
-    approvedBy: "editor@samacharsetu.in",
+    approvedBy: "editor@livenow24x7.com",
     approvedAt: "2026-11-22T09:00:00.000Z",
     impressions: 0,
     clicks: 0,
@@ -1433,7 +1433,7 @@ var DEFAULT_ADS = [
   }
 ];
 var DEFAULT_MEDIA_ASSETS = [
-  { id: "med-1", title: "Parliament Kartavya Path Dusk", url: IMG_PARLIAMENT, folder: "national", mimeType: "image/jpeg", altEn: "New Delhi Parliament House at dusk", altHi: "\u0936\u093E\u092E \u0915\u0947 \u0938\u092E\u092F \u0928\u0908 \u0926\u093F\u0932\u094D\u0932\u0940 \u0938\u0902\u0938\u0926 \u092D\u0935\u0928", captionEn: "Kartavya Path twilight", captionHi: "\u0915\u0930\u094D\u0924\u0935\u094D\u092F \u092A\u0925 \u0938\u0902\u0927\u094D\u092F\u093E \u0926\u0943\u0936\u094D\u092F", credit: "Samachar Setu Bureau", width: 1408, height: 768, createdAt: "2026-11-28T05:00:00.000Z" },
+  { id: "med-1", title: "Parliament Kartavya Path Dusk", url: IMG_PARLIAMENT, folder: "national", mimeType: "image/jpeg", altEn: "New Delhi Parliament House at dusk", altHi: "\u0936\u093E\u092E \u0915\u0947 \u0938\u092E\u092F \u0928\u0908 \u0926\u093F\u0932\u094D\u0932\u0940 \u0938\u0902\u0938\u0926 \u092D\u0935\u0928", captionEn: "Kartavya Path twilight", captionHi: "\u0915\u0930\u094D\u0924\u0935\u094D\u092F \u092A\u0925 \u0938\u0902\u0927\u094D\u092F\u093E \u0926\u0943\u0936\u094D\u092F", credit: "Livenow24x7.com Bureau", width: 1408, height: 768, createdAt: "2026-11-28T05:00:00.000Z" },
   { id: "med-2", title: "Vande Bharat Eastern Viaduct", url: IMG_RAIL, folder: "infrastructure", mimeType: "image/jpeg", altEn: "High-speed train crossing viaduct", altHi: "\u092A\u0941\u0932 \u092A\u093E\u0930 \u0915\u0930\u0924\u0940 \u0939\u093E\u0908-\u0938\u094D\u092A\u0940\u0921 \u091F\u094D\u0930\u0947\u0928", captionEn: "Eastern corridor trial", captionHi: "\u092A\u0942\u0930\u094D\u0935\u0940 \u0915\u0949\u0930\u093F\u0921\u094B\u0930 \u092A\u0930\u0940\u0915\u094D\u0937\u0923", credit: "Patna Desk", width: 1408, height: 768, createdAt: "2026-11-28T04:20:00.000Z" },
   { id: "med-3", title: "Cricket Stadium Night Match", url: IMG_CRICKET, folder: "sports", mimeType: "image/jpeg", altEn: "Packed cricket stadium under floodlights", altHi: "\u092B\u094D\u0932\u0921\u0932\u093E\u0907\u091F\u094D\u0938 \u0915\u0947 \u0928\u0940\u091A\u0947 \u092D\u0930\u093E \u0915\u094D\u0930\u093F\u0915\u0947\u091F \u0938\u094D\u091F\u0947\u0921\u093F\u092F\u092E", captionEn: "Day-Night Test match", captionHi: "\u0921\u0947-\u0928\u093E\u0907\u091F \u091F\u0947\u0938\u094D\u091F \u092E\u0948\u091A", credit: "Sports Wire", width: 1200, height: 900, createdAt: "2026-11-28T04:10:00.000Z" },
   { id: "med-4", title: "Mumbai Coastal Financial Skyline", url: IMG_FINANCE, folder: "business", mimeType: "image/jpeg", altEn: "Mumbai skyline overlooking coast", altHi: "\u092E\u0941\u0902\u092C\u0908 \u0915\u093E \u0924\u091F\u0940\u092F \u0935\u093F\u0924\u094D\u0924\u0940\u092F \u0915\u094D\u0937\u0947\u0924\u094D\u0930", captionEn: "Mumbai business district", captionHi: "\u092E\u0941\u0902\u092C\u0908 \u092C\u093F\u091C\u093C\u0928\u0947\u0938 \u0921\u093F\u0938\u094D\u091F\u094D\u0930\u093F\u0915\u094D\u091F", credit: "Mumbai Bureau", width: 1200, height: 900, createdAt: "2026-11-28T03:40:00.000Z" },
@@ -1472,7 +1472,7 @@ var DEFAULT_CMS_USERS = [
   {
     id: "usr-ananya",
     name: "Ananya Deshmukh",
-    email: "ananya@samacharsetu.in",
+    email: "ananya@livenow24x7.com",
     deskTitle: "Managing Editor \xB7 Parliament Desk",
     accessLevel: "managing_editor",
     grantedPermissions: [],
@@ -1485,7 +1485,7 @@ var DEFAULT_CMS_USERS = [
   {
     id: "usr-vikramjit",
     name: "Vikramjit Sinha",
-    email: "vikramjit@samacharsetu.in",
+    email: "vikramjit@livenow24x7.com",
     deskTitle: "Eastern Bureau Chief \xB7 Patna",
     accessLevel: "desk_editor",
     grantedPermissions: ["seo.manage"],
@@ -1498,7 +1498,7 @@ var DEFAULT_CMS_USERS = [
   {
     id: "usr-kabir",
     name: "Kabir Malhotra",
-    email: "kabir@samacharsetu.in",
+    email: "kabir@livenow24x7.com",
     deskTitle: "Senior Sports Correspondent",
     accessLevel: "reporter",
     grantedPermissions: ["live_blog.manage"],
@@ -1511,7 +1511,7 @@ var DEFAULT_CMS_USERS = [
   {
     id: "usr-priya",
     name: "Priya Menon",
-    email: "priya.mod@samacharsetu.in",
+    email: "priya.mod@livenow24x7.com",
     deskTitle: "Reader Community & Trust Lead",
     accessLevel: "moderator",
     grantedPermissions: [],
@@ -1524,7 +1524,7 @@ var DEFAULT_CMS_USERS = [
   {
     id: "usr-rohit",
     name: "Rohit Kulkarni",
-    email: "rohit.ads@samacharsetu.in",
+    email: "rohit.ads@livenow24x7.com",
     deskTitle: "Revenue & Sponsorship Operations",
     accessLevel: "ad_manager",
     grantedPermissions: ["homepage.manage"],
@@ -1556,10 +1556,10 @@ var DEFAULT_AUTHORS = [
     bioHi: "\u092A\u093F\u091B\u0932\u0947 14 \u0935\u0930\u094D\u0937\u094B\u0902 \u0938\u0947 \u0928\u0908 \u0926\u093F\u0932\u094D\u0932\u0940 \u0938\u0947 \u0938\u0902\u0938\u0926, \u0930\u093E\u0937\u094D\u091F\u094D\u0930\u0940\u092F \u0907\u0928\u094D\u092B\u094D\u0930\u093E\u0938\u094D\u091F\u094D\u0930\u0915\u094D\u091A\u0930 \u0928\u0940\u0924\u093F \u0914\u0930 \u0915\u0947\u0902\u0926\u094D\u0930-\u0930\u093E\u091C\u094D\u092F \u0935\u093F\u0924\u094D\u0924\u0940\u092F \u092E\u093E\u092E\u0932\u094B\u0902 \u0915\u0940 \u0930\u093F\u092A\u094B\u0930\u094D\u091F\u093F\u0902\u0917 \u0915\u0930 \u0930\u0939\u0940 \u0939\u0948\u0902\u0964",
     location: "New Delhi",
     expertise: ["Parliament", "National Policy", "Infrastructure", "Governance"],
-    email: "ananya@samacharsetu.in",
+    email: "ananya@livenow24x7.com",
     socials: {
-      x: "https://x.com/samacharsetu",
-      email: "mailto:ananya@samacharsetu.in"
+      x: "https://x.com/livenow24x7",
+      email: "mailto:ananya@livenow24x7.com"
     }
   },
   {
@@ -1572,10 +1572,10 @@ var DEFAULT_AUTHORS = [
     bioHi: "\u092C\u093F\u0939\u093E\u0930, \u091D\u093E\u0930\u0916\u0902\u0921 \u0914\u0930 \u092A\u0942\u0930\u094D\u0935\u0940 \u0930\u0947\u0932 \u0915\u0949\u0930\u093F\u0921\u094B\u0930 \u0938\u0947 \u091C\u0941\u0921\u093C\u0940 \u092A\u094D\u0930\u092E\u0941\u0916 \u0916\u092C\u0930\u094B\u0902, \u091C\u0928\u0938\u0941\u0935\u093F\u0927\u093E\u0913\u0902 \u0914\u0930 \u0915\u094D\u0937\u0947\u0924\u094D\u0930\u0940\u092F \u092A\u094D\u0930\u0936\u093E\u0938\u0928 \u0915\u0940 \u0917\u0939\u0930\u093E\u0908 \u0938\u0947 \u0930\u093F\u092A\u094B\u0930\u094D\u091F\u093F\u0902\u0917 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964",
     location: "Patna, Bihar",
     expertise: ["Bihar", "Railways", "Regional Governance", "Infrastructure"],
-    email: "vikramjit@samacharsetu.in",
+    email: "vikramjit@livenow24x7.com",
     socials: {
-      x: "https://x.com/samacharsetu",
-      email: "mailto:vikramjit@samacharsetu.in"
+      x: "https://x.com/livenow24x7",
+      email: "mailto:vikramjit@livenow24x7.com"
     }
   },
   {
@@ -1588,10 +1588,10 @@ var DEFAULT_AUTHORS = [
     bioHi: "\u0905\u0902\u0924\u0930\u0930\u093E\u0937\u094D\u091F\u094D\u0930\u0940\u092F \u0915\u094D\u0930\u093F\u0915\u0947\u091F, \u0906\u0908\u092A\u0940\u090F\u0932 \u0935\u093F\u0936\u094D\u0932\u0947\u0937\u0923 \u0914\u0930 \u092D\u093E\u0930\u0924\u0940\u092F \u090F\u0925\u0932\u0947\u091F\u093F\u0915\u094D\u0938 \u092A\u0930 \u0917\u0939\u0928 \u092E\u0948\u091A \u0930\u093F\u092A\u094B\u0930\u094D\u091F\u093F\u0902\u0917 \u0914\u0930 \u0930\u0923\u0928\u0940\u0924\u093F\u0915 \u0938\u092E\u0940\u0915\u094D\u0937\u093E \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964",
     location: "Mumbai",
     expertise: ["Cricket", "Test Cricket", "Team India", "Athletics"],
-    email: "kabir@samacharsetu.in",
+    email: "kabir@livenow24x7.com",
     socials: {
-      x: "https://x.com/samacharsetu",
-      email: "mailto:kabir@samacharsetu.in"
+      x: "https://x.com/livenow24x7",
+      email: "mailto:kabir@livenow24x7.com"
     }
   },
   {
@@ -1604,10 +1604,10 @@ var DEFAULT_AUTHORS = [
     bioHi: "\u092E\u0941\u0902\u092C\u0908 \u0938\u0947 \u0906\u0930\u092C\u0940\u0906\u0908 \u092E\u094C\u0926\u094D\u0930\u093F\u0915 \u0928\u0940\u0924\u093F, \u092F\u0942\u092A\u0940\u0906\u0908 \u0921\u093F\u091C\u093F\u091F\u0932 \u092D\u0941\u0917\u0924\u093E\u0928, \u0936\u0947\u092F\u0930 \u092C\u093E\u091C\u093E\u0930 \u0914\u0930 \u092C\u0948\u0902\u0915\u093F\u0902\u0917 \u0915\u094D\u0937\u0947\u0924\u094D\u0930 \u0915\u0940 \u0935\u093F\u0936\u094D\u0932\u0947\u0937\u0923\u093E\u0924\u094D\u092E\u0915 \u0916\u092C\u0930\u0947\u0902 \u0932\u093F\u0916\u0924\u0940 \u0939\u0948\u0902\u0964",
     location: "Mumbai",
     expertise: ["RBI Policy", "UPI & Fintech", "Capital Markets", "Economy"],
-    email: "meera@samacharsetu.in",
+    email: "meera@livenow24x7.com",
     socials: {
-      x: "https://x.com/samacharsetu",
-      email: "mailto:meera@samacharsetu.in"
+      x: "https://x.com/livenow24x7",
+      email: "mailto:meera@livenow24x7.com"
     }
   },
   {
@@ -1620,10 +1620,10 @@ var DEFAULT_AUTHORS = [
     bioHi: "\u092C\u0947\u0902\u0917\u0932\u0941\u0930\u0941 \u0938\u0947 \u0938\u0947\u092E\u0940\u0915\u0902\u0921\u0915\u094D\u091F\u0930 \u092E\u093F\u0936\u0928, \u090F\u0906\u0908 \u0928\u0940\u0924\u093F, \u0907\u0932\u0947\u0915\u094D\u091F\u094D\u0930\u093F\u0915 \u092E\u094B\u092C\u093F\u0932\u093F\u091F\u0940 \u0914\u0930 \u0921\u0940\u092A-\u091F\u0947\u0915 \u0938\u094D\u091F\u093E\u0930\u094D\u091F\u0905\u092A\u094D\u0938 \u092A\u0930 \u0935\u093F\u0936\u0947\u0937 \u0930\u093F\u092A\u094B\u0930\u094D\u091F \u0932\u093F\u0916\u0924\u0947 \u0939\u0948\u0902\u0964",
     location: "Bengaluru",
     expertise: ["Semiconductors", "AI & Deep Tech", "Electric Vehicles", "Telecom"],
-    email: "arjun@samacharsetu.in",
+    email: "arjun@livenow24x7.com",
     socials: {
-      x: "https://x.com/samacharsetu",
-      email: "mailto:arjun@samacharsetu.in"
+      x: "https://x.com/livenow24x7",
+      email: "mailto:arjun@livenow24x7.com"
     }
   },
   {
@@ -1636,9 +1636,9 @@ var DEFAULT_AUTHORS = [
     bioHi: "\u0932\u0916\u0928\u090A, \u0935\u093E\u0930\u093E\u0923\u0938\u0940 \u0914\u0930 \u092A\u094D\u0930\u092F\u093E\u0917\u0930\u093E\u091C \u0938\u0947 \u0935\u093F\u0930\u093E\u0938\u0924 \u0938\u0902\u0930\u0915\u094D\u0937\u0923, \u0938\u094D\u0935\u091A\u094D\u091B \u090A\u0930\u094D\u091C\u093E \u0914\u0930 \u0930\u093E\u091C\u094D\u092F \u092A\u094D\u0930\u0936\u093E\u0938\u0928 \u0915\u0940 \u091C\u092E\u0940\u0928\u0940 \u0916\u092C\u0930\u0947\u0902 \u092A\u094D\u0930\u0938\u094D\u0924\u0941\u0924 \u0915\u0930\u0924\u0940 \u0939\u0948\u0902\u0964",
     location: "Lucknow, Uttar Pradesh",
     expertise: ["Uttar Pradesh", "Heritage", "Clean Energy", "Environment"],
-    email: "priya.tiwari@samacharsetu.in",
+    email: "priya.tiwari@livenow24x7.com",
     socials: {
-      email: "mailto:priya.tiwari@samacharsetu.in"
+      email: "mailto:priya.tiwari@livenow24x7.com"
     }
   },
   {
@@ -1651,9 +1651,9 @@ var DEFAULT_AUTHORS = [
     bioHi: "\u0930\u0947\u0932\u0935\u0947, \u090F\u0938\u090F\u0938\u0938\u0940, \u092F\u0942\u092A\u0940\u090F\u0938\u0938\u0940 \u092D\u0930\u094D\u0924\u0940 \u092A\u094D\u0930\u0915\u094D\u0930\u093F\u092F\u093E\u0913\u0902, \u092C\u094B\u0930\u094D\u0921 \u092A\u0930\u0940\u0915\u094D\u0937\u093E\u0913\u0902 \u0914\u0930 \u0909\u091A\u094D\u091A \u0936\u093F\u0915\u094D\u0937\u093E \u0938\u0941\u0927\u093E\u0930\u094B\u0902 \u092A\u0930 \u0924\u0925\u094D\u092F\u092A\u0930\u0915 \u091C\u093E\u0928\u0915\u093E\u0930\u0940 \u092A\u094D\u0930\u0926\u093E\u0928 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964",
     location: "New Delhi",
     expertise: ["Recruitment", "Public Exams", "Higher Education", "Skill Policy"],
-    email: "rohan@samacharsetu.in",
+    email: "rohan@livenow24x7.com",
     socials: {
-      email: "mailto:rohan@samacharsetu.in"
+      email: "mailto:rohan@livenow24x7.com"
     }
   }
 ];
@@ -2725,7 +2725,7 @@ function buildAdAnalyticsSummary(params) {
     });
     estimatedRevenueInr = Number((estimatedRevenueInr + adRev).toFixed(2));
     const advId = ad.advertiserId || "house-editorial";
-    const advName = ad.advertiserName || (ad.provider === "house" ? "Samachar Setu House" : `${ad.provider.toUpperCase()} Network`);
+    const advName = ad.advertiserName || (ad.provider === "house" ? "Livenow24x7.com House" : `${ad.provider.toUpperCase()} Network`);
     const advEntry = byAdvertiserMap.get(advId) || {
       advertiserId: advId,
       advertiserName: advName,
@@ -3151,8 +3151,8 @@ function buildAuthorProfiles(articles, seedAuthors = []) {
         name: art.authorName,
         roleEn: art.authorRole || "Newsroom Correspondent",
         roleHi: art.authorRoleHi || art.authorRole || "\u0938\u0902\u0935\u093E\u0926\u0926\u093E\u0924\u093E",
-        bioEn: art.authorBio || `${art.authorRole || "Correspondent"} reporting on ${art.categorySlug.replace(/-/g, " ")} for Samachar Setu.`,
-        bioHi: art.authorBioHi || `${art.authorName} \u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941 \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0930\u092E\u0941\u0916 \u0915\u094D\u0937\u0947\u0924\u094D\u0930\u0940\u092F \u0914\u0930 \u0930\u093E\u0937\u094D\u091F\u094D\u0930\u0940\u092F \u0938\u092E\u093E\u091A\u093E\u0930\u094B\u0902 \u0915\u0940 \u0930\u093F\u092A\u094B\u0930\u094D\u091F\u093F\u0902\u0917 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964`,
+        bioEn: art.authorBio || `${art.authorRole || "Correspondent"} reporting on ${art.categorySlug.replace(/-/g, " ")} for Livenow24x7.com.`,
+        bioHi: art.authorBioHi || `${art.authorName} Livenow24x7.com \u0915\u0947 \u0932\u093F\u090F \u092A\u094D\u0930\u092E\u0941\u0916 \u0915\u094D\u0937\u0947\u0924\u094D\u0930\u0940\u092F \u0914\u0930 \u0930\u093E\u0937\u094D\u091F\u094D\u0930\u0940\u092F \u0938\u092E\u093E\u091A\u093E\u0930\u094B\u0902 \u0915\u0940 \u0930\u093F\u092A\u094B\u0930\u094D\u091F\u093F\u0902\u0917 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964`,
         location: inferredLocation || "New Delhi",
         avatarUrl: art.authorAvatar,
         expertise: Array.from(
@@ -3270,6 +3270,401 @@ function sanitizeNavigationMenus(raw, fallback) {
     headerMenu,
     topNetworkMenu,
     trendingTopicsMenu
+  };
+}
+
+// src/lib/site-pages.ts
+var MAX_PAGES = 30;
+var MAX_SECTIONS_PER_PAGE = 25;
+var MAX_FOOTER_LINKS = 20;
+function buildDefaultSitePages() {
+  return [
+    {
+      slug: "about",
+      titleEn: "About Our Newsroom",
+      titleHi: "\u0939\u092E\u093E\u0930\u0947 \u0928\u094D\u092F\u0942\u091C\u093C \u0930\u0942\u092E \u0915\u0947 \u092C\u093E\u0930\u0947 \u092E\u0947\u0902",
+      subtitleEn: "Independent bilingual digital journalism committed to accuracy and public accountability.",
+      subtitleHi: "\u0938\u091F\u0940\u0915\u0924\u093E \u0914\u0930 \u091C\u0928-\u091C\u0935\u093E\u092C\u0926\u0947\u0939\u0940 \u0915\u0947 \u092A\u094D\u0930\u0924\u093F \u0938\u092E\u0930\u094D\u092A\u093F\u0924 \u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u0926\u094D\u0935\u093F\u092D\u093E\u0937\u0940 \u0921\u093F\u091C\u093F\u091F\u0932 \u092A\u0924\u094D\u0930\u0915\u093E\u0930\u093F\u0924\u093E\u0964",
+      seoDescription: "Learn about the Livenow24x7.com newsroom, editorial desks, and regional bureaus.",
+      enabled: true,
+      isSystem: true,
+      showContactBox: true,
+      showContactForm: false,
+      sections: [
+        {
+          id: "about-1",
+          headingEn: "Independent Bilingual Journalism",
+          headingHi: "\u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u0926\u094D\u0935\u093F\u092D\u093E\u0937\u0940 \u092A\u0924\u094D\u0930\u0915\u093E\u0930\u093F\u0924\u093E",
+          bodyEn: "We publish verified national, regional state, economic, sports, and technology reporting simultaneously in Hindi and English with named correspondents and clear sourcing.",
+          bodyHi: "\u0939\u092E \u0939\u093F\u0902\u0926\u0940 \u0914\u0930 \u0905\u0902\u0917\u094D\u0930\u0947\u091C\u093C\u0940 \u0926\u094B\u0928\u094B\u0902 \u092E\u0947\u0902 \u0928\u093E\u092E\u093F\u0924 \u0938\u0902\u0935\u093E\u0926\u0926\u093E\u0924\u093E\u0913\u0902 \u0914\u0930 \u0938\u094D\u092A\u0937\u094D\u091F \u0938\u094D\u0930\u094B\u0924\u094B\u0902 \u0915\u0947 \u0938\u093E\u0925 \u0938\u0924\u094D\u092F\u093E\u092A\u093F\u0924 \u0930\u093E\u0937\u094D\u091F\u094D\u0930\u0940\u092F, \u0915\u094D\u0937\u0947\u0924\u094D\u0930\u0940\u092F, \u0906\u0930\u094D\u0925\u093F\u0915, \u0916\u0947\u0932 \u0914\u0930 \u0924\u0915\u0928\u0940\u0915\u0940 \u0938\u092E\u093E\u091A\u093E\u0930 \u092A\u094D\u0930\u0915\u093E\u0936\u093F\u0924 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964"
+        },
+        {
+          id: "about-2",
+          headingEn: "Regional Bureaus",
+          headingHi: "\u0915\u094D\u0937\u0947\u0924\u094D\u0930\u0940\u092F \u092C\u094D\u092F\u0942\u0930\u094B",
+          bodyEn: "Our state desks cover New Delhi, Bihar, Uttar Pradesh, Jharkhand, Rajasthan, and Maharashtra alongside dedicated parliamentary and financial reporting teams.",
+          bodyHi: "\u0939\u092E\u093E\u0930\u0947 \u0930\u093E\u091C\u094D\u092F \u0921\u0947\u0938\u094D\u0915 \u0928\u0908 \u0926\u093F\u0932\u094D\u0932\u0940, \u092C\u093F\u0939\u093E\u0930, \u0909\u0924\u094D\u0924\u0930 \u092A\u094D\u0930\u0926\u0947\u0936, \u091D\u093E\u0930\u0916\u0902\u0921, \u0930\u093E\u091C\u0938\u094D\u0925\u093E\u0928 \u0914\u0930 \u092E\u0939\u093E\u0930\u093E\u0937\u094D\u091F\u094D\u0930 \u0915\u0947 \u0938\u093E\u0925-\u0938\u093E\u0925 \u0938\u092E\u0930\u094D\u092A\u093F\u0924 \u0938\u0902\u0938\u0926\u0940\u092F \u0914\u0930 \u0935\u093F\u0924\u094D\u0924\u0940\u092F \u0930\u093F\u092A\u094B\u0930\u094D\u091F\u093F\u0902\u0917 \u091F\u0940\u092E\u094B\u0902 \u0915\u094B \u0915\u0935\u0930 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964"
+        }
+      ]
+    },
+    {
+      slug: "contact",
+      titleEn: "Contact Editorial Desk & News Tips",
+      titleHi: "\u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u0921\u0947\u0938\u094D\u0915 \u0938\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902",
+      subtitleEn: "Reach our assignment desk, ombudsman, syndication team, or submit a news tip.",
+      subtitleHi: "\u0939\u092E\u093E\u0930\u0947 \u0905\u0938\u093E\u0907\u0928\u092E\u0947\u0902\u091F \u0921\u0947\u0938\u094D\u0915, \u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u091F\u0940\u092E \u0938\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902 \u092F\u093E \u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0941\u091D\u093E\u0935 \u092D\u0947\u091C\u0947\u0902\u0964",
+      seoDescription: "Contact the Livenow24x7.com editorial desk, news tips line, and corrections team.",
+      enabled: true,
+      isSystem: true,
+      showContactBox: true,
+      showContactForm: true,
+      contactFormHeadingEn: "Submit a Correction or News Tip",
+      contactFormHeadingHi: "\u0938\u0941\u0927\u093E\u0930 \u0905\u0928\u0941\u0930\u094B\u0927 \u092F\u093E \u0928\u094D\u092F\u0942\u091C\u093C \u091F\u093F\u092A \u092D\u0947\u091C\u0947\u0902",
+      contactSuccessMessageEn: "Thank you. Your message has been logged for our duty desk editor.",
+      contactSuccessMessageHi: "\u0927\u0928\u094D\u092F\u0935\u093E\u0926\u0964 \u0906\u092A\u0915\u093E \u0938\u0902\u0926\u0947\u0936 \u0939\u092E\u093E\u0930\u0947 \u0921\u094D\u092F\u0942\u091F\u0940 \u0921\u0947\u0938\u094D\u0915 \u0938\u0902\u092A\u093E\u0926\u0915 \u0915\u094B \u092D\u0947\u091C \u0926\u093F\u092F\u093E \u0917\u092F\u093E \u0939\u0948\u0964",
+      sections: [
+        {
+          id: "contact-1",
+          headingEn: "Newsroom Inquiries & Corrections",
+          headingHi: "\u0928\u094D\u092F\u0942\u091C\u093C \u0930\u0942\u092E \u092A\u0942\u091B\u0924\u093E\u091B \u0914\u0930 \u0938\u0941\u0927\u093E\u0930",
+          bodyEn: "Reach our assignment desk, ombudsman, or syndication team directly. Every reader correction request is reviewed within 24 hours.",
+          bodyHi: "\u0939\u092E\u093E\u0930\u0947 \u0905\u0938\u093E\u0907\u0928\u092E\u0947\u0902\u091F \u0921\u0947\u0938\u094D\u0915, \u0932\u094B\u0915\u092A\u093E\u0932 \u092F\u093E \u0938\u093F\u0902\u0921\u093F\u0915\u0947\u0936\u0928 \u091F\u0940\u092E \u0938\u0947 \u0938\u0940\u0927\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902\u0964 \u092A\u093E\u0920\u0915\u094B\u0902 \u0915\u0947 \u092A\u094D\u0930\u0924\u094D\u092F\u0947\u0915 \u0938\u0941\u0927\u093E\u0930 \u0905\u0928\u0941\u0930\u094B\u0927 \u0915\u0940 24 \u0918\u0902\u091F\u0947 \u0915\u0947 \u092D\u0940\u0924\u0930 \u0938\u092E\u0940\u0915\u094D\u0937\u093E \u0915\u0940 \u091C\u093E\u0924\u0940 \u0939\u0948\u0964"
+        }
+      ]
+    },
+    {
+      slug: "editorial-policy",
+      titleEn: "Editorial Policy & Verification Standards",
+      titleHi: "\u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u0928\u0940\u0924\u093F \u090F\u0935\u0902 \u0938\u0924\u094D\u092F\u093E\u092A\u0928 \u092E\u093E\u0928\u0915",
+      subtitleEn: "How our reporters verify facts, source documents, and uphold newsroom independence.",
+      subtitleHi: "\u0939\u092E\u093E\u0930\u0947 \u0938\u0902\u0935\u093E\u0926\u0926\u093E\u0924\u093E \u0924\u0925\u094D\u092F\u094B\u0902 \u0915\u093E \u0938\u0924\u094D\u092F\u093E\u092A\u0928 \u0915\u0948\u0938\u0947 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902 \u0914\u0930 \u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930\u0924\u093E \u092C\u0928\u093E\u090F \u0930\u0916\u0924\u0947 \u0939\u0948\u0902\u0964",
+      seoDescription: "Read our two-source verification standards and editorial independence charter.",
+      enabled: true,
+      isSystem: true,
+      showContactBox: true,
+      showContactForm: false,
+      sections: [
+        {
+          id: "editorial-1",
+          headingEn: "Two-Source Verification",
+          headingHi: "\u0926\u094B-\u0938\u094D\u0930\u094B\u0924 \u0938\u0924\u094D\u092F\u093E\u092A\u0928 \u092E\u093E\u0928\u0915",
+          bodyEn: "Every breaking alert and investigative report requires documentary proof or corroboration from two independent sources prior to publication.",
+          bodyHi: "\u092A\u094D\u0930\u0915\u093E\u0936\u0928 \u0938\u0947 \u092A\u0939\u0932\u0947 \u0939\u0930 \u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0905\u0932\u0930\u094D\u091F \u0914\u0930 \u0916\u094B\u091C\u0940 \u0930\u093F\u092A\u094B\u0930\u094D\u091F \u0915\u0947 \u0932\u093F\u090F \u0926\u0938\u094D\u0924\u093E\u0935\u0947\u091C\u093C\u0940 \u092A\u094D\u0930\u092E\u093E\u0923 \u092F\u093E \u0926\u094B \u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u0938\u094D\u0930\u094B\u0924\u094B\u0902 \u0915\u0940 \u092A\u0941\u0937\u094D\u091F\u093F \u0906\u0935\u0936\u094D\u092F\u0915 \u0939\u094B\u0924\u0940 \u0939\u0948\u0964"
+        },
+        {
+          id: "editorial-2",
+          headingEn: "Separation of News and Advertising",
+          headingHi: "\u0938\u092E\u093E\u091A\u093E\u0930 \u0914\u0930 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0915\u093E \u092A\u0943\u0925\u0915\u094D\u0915\u0930\u0923",
+          bodyEn: "Commercial partnerships and sponsored content are labeled transparently and never influence newsroom coverage or rankings.",
+          bodyHi: "\u0935\u094D\u092F\u093E\u0935\u0938\u093E\u092F\u093F\u0915 \u0938\u093E\u091D\u0947\u0926\u093E\u0930\u0940 \u0914\u0930 \u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0915\u094B \u092A\u093E\u0930\u0926\u0930\u094D\u0936\u0940 \u0930\u0942\u092A \u0938\u0947 \u0932\u0947\u092C\u0932 \u0915\u093F\u092F\u093E \u091C\u093E\u0924\u093E \u0939\u0948 \u0914\u0930 \u092F\u0939 \u0915\u092D\u0940 \u092D\u0940 \u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u0915\u0935\u0930\u0947\u091C \u0915\u094B \u092A\u094D\u0930\u092D\u093E\u0935\u093F\u0924 \u0928\u0939\u0940\u0902 \u0915\u0930\u0924\u0940\u0964"
+        }
+      ]
+    },
+    {
+      slug: "corrections-policy",
+      titleEn: "Corrections & Accountability Policy",
+      titleHi: "\u0938\u0941\u0927\u093E\u0930 \u090F\u0935\u0902 \u091C\u0935\u093E\u092C\u0926\u0947\u0939\u0940 \u0928\u0940\u0924\u093F",
+      subtitleEn: "Transparent handling of factual amendments and revision timestamps.",
+      subtitleHi: "\u0924\u0925\u094D\u092F\u093E\u0924\u094D\u092E\u0915 \u0938\u0902\u0936\u094B\u0927\u0928\u094B\u0902 \u0914\u0930 \u0905\u092A\u0921\u0947\u091F \u0938\u092E\u092F-\u091A\u093F\u0939\u094D\u0928 \u0915\u093E \u092A\u093E\u0930\u0926\u0930\u094D\u0936\u0940 \u092A\u094D\u0930\u092C\u0902\u0927\u0928\u0964",
+      seoDescription: "Our policy on issuing prompt, transparent factual corrections and clarifications.",
+      enabled: true,
+      isSystem: true,
+      showContactBox: true,
+      showContactForm: false,
+      sections: [
+        {
+          id: "corrections-1",
+          headingEn: "Prompt, Transparent Updates",
+          headingHi: "\u0924\u094D\u0935\u0930\u093F\u0924 \u0914\u0930 \u092A\u093E\u0930\u0926\u0930\u094D\u0936\u0940 \u0938\u0941\u0927\u093E\u0930",
+          bodyEn: "When factual errors occur, we amend the article promptly, preserve revision timestamps, and append a dated correction notice detailing what changed.",
+          bodyHi: "\u092F\u0926\u093F \u0915\u093F\u0938\u0940 \u0932\u0947\u0916 \u092E\u0947\u0902 \u0924\u0925\u094D\u092F\u093E\u0924\u094D\u092E\u0915 \u0924\u094D\u0930\u0941\u091F\u093F \u0939\u094B\u0924\u0940 \u0939\u0948, \u0924\u094B \u0939\u092E \u0909\u0938\u0947 \u0924\u0941\u0930\u0902\u0924 \u0938\u0941\u0927\u093E\u0930\u0924\u0947 \u0939\u0948\u0902, \u0938\u0902\u0936\u094B\u0927\u0928 \u0938\u092E\u092F \u0938\u0941\u0930\u0915\u094D\u0937\u093F\u0924 \u0930\u0916\u0924\u0947 \u0939\u0948\u0902 \u0914\u0930 \u092A\u0930\u093F\u0935\u0930\u094D\u0924\u0928 \u0915\u093E \u0938\u094D\u092A\u0937\u094D\u091F \u0928\u094B\u091F\u093F\u0938 \u091C\u094B\u0921\u093C\u0924\u0947 \u0939\u0948\u0902\u0964"
+        }
+      ]
+    },
+    {
+      slug: "privacy-policy",
+      titleEn: "Privacy Policy & Reader Data Protection",
+      titleHi: "\u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0928\u0940\u0924\u093F \u090F\u0935\u0902 \u0921\u0947\u091F\u093E \u0938\u0941\u0930\u0915\u094D\u0937\u093E",
+      subtitleEn: "How we protect reader privacy, cookies, bookmarks, and consent choices.",
+      subtitleHi: "\u0939\u092E \u092A\u093E\u0920\u0915\u094B\u0902 \u0915\u0940 \u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E, \u0915\u0941\u0915\u0940\u091C\u093C, \u092C\u0941\u0915\u092E\u093E\u0930\u094D\u0915 \u0914\u0930 \u0938\u0939\u092E\u0924\u093F \u0935\u093F\u0915\u0932\u094D\u092A\u094B\u0902 \u0915\u0940 \u0938\u0941\u0930\u0915\u094D\u0937\u093E \u0915\u0948\u0938\u0947 \u0915\u0930\u0924\u0947 \u0939\u0948\u0902\u0964",
+      seoDescription: "Read our privacy policy covering reader accounts, cookies, and advertising consent.",
+      enabled: true,
+      isSystem: true,
+      showContactBox: true,
+      showContactForm: false,
+      sections: [
+        {
+          id: "privacy-1",
+          headingEn: "Minimal Collection & User Control",
+          headingHi: "\u0928\u094D\u092F\u0942\u0928\u0924\u092E \u0921\u0947\u091F\u093E \u0938\u0902\u0917\u094D\u0930\u0939 \u0914\u0930 \u0909\u092A\u092F\u094B\u0917\u0915\u0930\u094D\u0924\u093E \u0928\u093F\u092F\u0902\u0924\u094D\u0930\u0923",
+          bodyEn: "Public journalism is freely readable without creating an account. Optional reader bookmarks and preferences are stored strictly under owner-isolated database rules.",
+          bodyHi: "\u0938\u093E\u0930\u094D\u0935\u091C\u0928\u093F\u0915 \u0938\u092E\u093E\u091A\u093E\u0930 \u092C\u093F\u0928\u093E \u0916\u093E\u0924\u093E \u092C\u0928\u093E\u090F \u0928\u093F\u0903\u0936\u0941\u0932\u094D\u0915 \u092A\u0922\u093C\u0947 \u091C\u093E \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964 \u0935\u0948\u0915\u0932\u094D\u092A\u093F\u0915 \u092A\u093E\u0920\u0915 \u092C\u0941\u0915\u092E\u093E\u0930\u094D\u0915 \u0914\u0930 \u092A\u094D\u0930\u093E\u0925\u092E\u093F\u0915\u0924\u093E\u090F\u0901 \u0915\u0947\u0935\u0932 \u0916\u093E\u0924\u093E\u0927\u093E\u0930\u0915 \u0915\u0947 \u0938\u0941\u0930\u0915\u094D\u0937\u093F\u0924 \u0928\u093F\u092F\u0902\u0924\u094D\u0930\u0923 \u092E\u0947\u0902 \u0938\u0939\u0947\u091C\u0940 \u091C\u093E\u0924\u0940 \u0939\u0948\u0902\u0964"
+        },
+        {
+          id: "privacy-2",
+          headingEn: "Advertising & Consent Choices",
+          headingHi: "\u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0914\u0930 \u0938\u0939\u092E\u0924\u093F \u0935\u093F\u0915\u0932\u094D\u092A",
+          bodyEn: "You can update your ad personalization and cookie preferences at any time using the Privacy & Ad Choices control in the site footer.",
+          bodyHi: "\u0906\u092A \u0915\u093F\u0938\u0940 \u092D\u0940 \u0938\u092E\u092F \u092B\u093C\u0941\u091F\u0930 \u092E\u0947\u0902 \u0909\u092A\u0932\u092C\u094D\u0927 \u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0935 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0935\u093F\u0915\u0932\u094D\u092A \u0915\u0947 \u092E\u093E\u0927\u094D\u092F\u092E \u0938\u0947 \u0905\u092A\u0928\u0940 \u0938\u0939\u092E\u0924\u093F \u092A\u094D\u0930\u093E\u0925\u092E\u093F\u0915\u0924\u093E\u090F\u0901 \u092C\u0926\u0932 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964"
+        }
+      ]
+    },
+    {
+      slug: "terms",
+      titleEn: "Terms & Conditions",
+      titleHi: "\u0928\u093F\u092F\u092E \u090F\u0935\u0902 \u0936\u0930\u094D\u0924\u0947\u0902",
+      subtitleEn: "Guidelines for reading, quoting, commenting, and using our digital services.",
+      subtitleHi: "\u0939\u092E\u093E\u0930\u0947 \u0921\u093F\u091C\u093F\u091F\u0932 \u092A\u094D\u0932\u0947\u091F\u092B\u093C\u0949\u0930\u094D\u092E \u0915\u0947 \u0909\u092A\u092F\u094B\u0917, \u0909\u0926\u094D\u0927\u0930\u0923 \u0914\u0930 \u091F\u093F\u092A\u094D\u092A\u0923\u0940 \u0926\u093F\u0936\u093E\u0928\u093F\u0930\u094D\u0926\u0947\u0936\u0964",
+      seoDescription: "Terms of use and community commenting guidelines.",
+      enabled: true,
+      isSystem: true,
+      showContactBox: true,
+      showContactForm: false,
+      sections: [
+        {
+          id: "terms-1",
+          headingEn: "Content Usage & Community Conduct",
+          headingHi: "\u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0909\u092A\u092F\u094B\u0917 \u090F\u0935\u0902 \u0938\u093E\u092E\u0941\u0926\u093E\u092F\u093F\u0915 \u0906\u091A\u0930\u0923",
+          bodyEn: "Readers may share links and brief quotations with attribution. Comments containing spam, abusive language, or impersonation are automatically filtered or removed.",
+          bodyHi: "\u092A\u093E\u0920\u0915 \u0909\u091A\u093F\u0924 \u0936\u094D\u0930\u0947\u092F \u0915\u0947 \u0938\u093E\u0925 \u0932\u093F\u0902\u0915 \u0914\u0930 \u0938\u0902\u0915\u094D\u0937\u093F\u092A\u094D\u0924 \u0909\u0926\u094D\u0927\u0930\u0923 \u0938\u093E\u091D\u093E \u0915\u0930 \u0938\u0915\u0924\u0947 \u0939\u0948\u0902\u0964 \u0938\u094D\u092A\u0948\u092E, \u0905\u092D\u0926\u094D\u0930 \u092D\u093E\u0937\u093E \u092F\u093E \u092D\u094D\u0930\u093E\u092E\u0915 \u091F\u093F\u092A\u094D\u092A\u0923\u093F\u092F\u094B\u0902 \u0915\u094B \u0939\u091F\u093E \u0926\u093F\u092F\u093E \u091C\u093E\u0924\u093E \u0939\u0948\u0964"
+        }
+      ]
+    },
+    {
+      slug: "advertiser-disclosure",
+      titleEn: "Advertiser & Monetization Disclosure",
+      titleHi: "\u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u092A\u094D\u0930\u0915\u091F\u0940\u0915\u0930\u0923 \u0928\u0940\u0924\u093F",
+      subtitleEn: "Clear labeling of display banners, ad networks, and sponsored partner features.",
+      subtitleHi: "\u0921\u093F\u0938\u094D\u092A\u094D\u0932\u0947 \u092C\u0948\u0928\u0930, \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0928\u0947\u091F\u0935\u0930\u094D\u0915 \u0914\u0930 \u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u092A\u093E\u0930\u094D\u091F\u0928\u0930 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0915\u0940 \u0938\u094D\u092A\u0937\u094D\u091F \u092A\u0939\u091A\u093E\u0928\u0964",
+      seoDescription: "How advertisements, Google AdSense, and sponsored stories are disclosed.",
+      enabled: true,
+      isSystem: true,
+      showContactBox: true,
+      showContactForm: false,
+      sections: [
+        {
+          id: "disclosure-1",
+          headingEn: "Transparent Advertising Slots",
+          headingHi: "\u092A\u093E\u0930\u0926\u0930\u094D\u0936\u0940 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0938\u094D\u0932\u0949\u091F",
+          bodyEn: "Display banners, Google AdSense, Google Ad Manager placements, and sponsored modules are marked explicitly as Advertisement or Sponsored Partner Feature.",
+          bodyHi: "\u0921\u093F\u0938\u094D\u092A\u094D\u0932\u0947 \u092C\u0948\u0928\u0930, Google AdSense, Google Ad Manager \u0914\u0930 \u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u092E\u0949\u0921\u094D\u092F\u0942\u0932 \u0938\u094D\u092A\u0937\u094D\u091F \u0930\u0942\u092A \u0938\u0947 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u092F\u093E \u092A\u094D\u0930\u093E\u092F\u094B\u091C\u093F\u0924 \u0938\u093E\u092E\u0917\u094D\u0930\u0940 \u0915\u0947 \u0930\u0942\u092A \u092E\u0947\u0902 \u091A\u093F\u0939\u094D\u0928\u093F\u0924 \u0939\u094B\u0924\u0947 \u0939\u0948\u0902\u0964"
+        }
+      ]
+    }
+  ];
+}
+function buildDefaultFooterConfig(settings) {
+  const brand = settings?.brandNameEn || "Livenow24x7.com";
+  return {
+    aboutTextEn: settings?.taglineEn || "Independent Indian Digital Journalism \xB7 Hindi & English",
+    aboutTextHi: settings?.taglineHi || "\u0938\u094D\u0935\u0924\u0902\u0924\u094D\u0930 \u092D\u093E\u0930\u0924\u0940\u092F \u0921\u093F\u091C\u093F\u091F\u0932 \u092A\u0924\u094D\u0930\u0915\u093E\u0930\u093F\u0924\u093E \xB7 \u0939\u093F\u0928\u094D\u0926\u0940 \u090F\u0935\u0902 \u0905\u0902\u0917\u094D\u0930\u0947\u091C\u093C\u0940",
+    showRegionalDesks: true,
+    regionalHeadingEn: "Regional State Desks",
+    regionalHeadingHi: "\u0930\u093E\u091C\u094D\u092F\u094B\u0902 \u0915\u0947 \u0921\u0947\u0938\u094D\u0915",
+    sectionsHeadingEn: "Editorial Sections",
+    sectionsHeadingHi: "\u0938\u092E\u093E\u091A\u093E\u0930 \u0905\u0928\u0941\u092D\u093E\u0917",
+    sectionLinks: [
+      { id: "fsec-1", labelEn: "India News", labelHi: "\u0926\u0947\u0936", to: "/category/india-news", enabled: true, order: 1 },
+      { id: "fsec-2", labelEn: "World News", labelHi: "\u0926\u0941\u0928\u093F\u092F\u093E", to: "/category/world-news", enabled: true, order: 2 },
+      { id: "fsec-3", labelEn: "Business & Markets", labelHi: "\u092C\u093F\u091C\u093C\u0928\u0947\u0938", to: "/category/business-news", enabled: true, order: 3 },
+      { id: "fsec-4", labelEn: "Cricket & Sports", labelHi: "\u0915\u094D\u0930\u093F\u0915\u0947\u091F", to: "/category/cricket", enabled: true, order: 4 },
+      { id: "fsec-5", labelEn: "Jobs & Railways", labelHi: "\u0928\u094C\u0915\u0930\u0940-\u0930\u094B\u091C\u0917\u093E\u0930", to: "/category/jobs-employment", enabled: true, order: 5 },
+      { id: "fsec-6", labelEn: "Technology", labelHi: "\u091F\u0947\u0915\u094D\u0928\u094B\u0932\u0949\u091C\u0940", to: "/category/technology", enabled: true, order: 6 },
+      { id: "fsec-7", labelEn: "Opinion & Analysis", labelHi: "\u0935\u093F\u091A\u093E\u0930", to: "/category/opinion", enabled: true, order: 7 }
+    ],
+    policiesHeadingEn: "Editorial Standards & Policies",
+    policiesHeadingHi: "\u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u092E\u093E\u0928\u0915 \u0935 \u0928\u0940\u0924\u093F\u092F\u093E\u0901",
+    policyLinks: [
+      { id: "fpol-1", labelEn: "About Us", labelHi: "\u0939\u092E\u093E\u0930\u0947 \u092C\u093E\u0930\u0947 \u092E\u0947\u0902", to: "/page/about", enabled: true, order: 1 },
+      { id: "fpol-2", labelEn: "Contact Newsroom", labelHi: "\u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902", to: "/page/contact", enabled: true, order: 2 },
+      { id: "fpol-3", labelEn: "Editorial Policy", labelHi: "\u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u0928\u0940\u0924\u093F", to: "/page/editorial-policy", enabled: true, order: 3 },
+      { id: "fpol-4", labelEn: "Corrections Policy", labelHi: "\u0938\u0941\u0927\u093E\u0930 \u0928\u0940\u0924\u093F", to: "/page/corrections-policy", enabled: true, order: 4 },
+      { id: "fpol-5", labelEn: "Privacy Policy", labelHi: "\u0917\u094B\u092A\u0928\u0940\u092F\u0924\u093E \u0928\u0940\u0924\u093F", to: "/page/privacy-policy", enabled: true, order: 5 },
+      { id: "fpol-6", labelEn: "Terms & Conditions", labelHi: "\u0928\u093F\u092F\u092E \u0935 \u0936\u0930\u094D\u0924\u0947\u0902", to: "/page/terms", enabled: true, order: 6 },
+      { id: "fpol-7", labelEn: "Advertiser Disclosure", labelHi: "\u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u092A\u094D\u0930\u0915\u091F\u0940\u0915\u0930\u0923", to: "/page/advertiser-disclosure", enabled: true, order: 7 },
+      { id: "fpol-8", labelEn: "Advertise With Us", labelHi: "\u0939\u092E\u093E\u0930\u0947 \u0938\u093E\u0925 \u0935\u093F\u091C\u094D\u091E\u093E\u092A\u0928 \u0926\u0947\u0902", to: "/advertise", enabled: true, order: 8, highlight: true }
+    ],
+    copyrightTextEn: `\xA9 {year} ${brand}. All rights reserved.`,
+    copyrightTextHi: `\xA9 {year} ${brand}. \u0938\u0930\u094D\u0935\u093E\u0927\u093F\u0915\u093E\u0930 \u0938\u0941\u0930\u0915\u094D\u0937\u093F\u0924\u0964`,
+    showUtilityLinks: true,
+    showSocialLinks: true
+  };
+}
+function buildDefaultUserAccountPageConfig(settings) {
+  return {
+    kickerEn: "Personalized Reader Desk",
+    kickerHi: "\u0935\u094D\u092F\u0915\u094D\u0924\u093F\u0917\u0924 \u0938\u092E\u093E\u091A\u093E\u0930 \u092A\u094D\u0930\u094B\u092B\u093C\u093E\u0907\u0932",
+    titleEn: "Reader Account & Personalization",
+    titleHi: "\u092E\u0947\u0930\u093E \u092A\u093E\u0920\u0915 \u0916\u093E\u0924\u093E",
+    guestSubtitleEn: "Sign in with Google to sync bookmarks and category preferences securely to Firestore.",
+    guestSubtitleHi: "\u0915\u094D\u0932\u093E\u0909\u0921 \u092A\u0930 \u092C\u0941\u0915\u092E\u093E\u0930\u094D\u0915 \u0914\u0930 \u0935\u094D\u092F\u0915\u094D\u0924\u093F\u0917\u0924 \u0928\u094D\u092F\u0942\u091C\u093C \u092B\u093C\u0940\u0921 \u0938\u0939\u0947\u091C\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F Google \u0938\u0947 \u0938\u093E\u0907\u0928 \u0907\u0928 \u0915\u0930\u0947\u0902\u0964",
+    preferencesHeadingEn: "Preferred Desks & Notifications",
+    preferencesHeadingHi: "\u0906\u092A\u0915\u0940 \u092A\u0938\u0902\u0926 \u0915\u0940 \u0936\u094D\u0930\u0947\u0923\u093F\u092F\u093E\u0901",
+    notificationsLabelEn: "Enable breaking news and morning policy brief alerts",
+    notificationsLabelHi: "\u092C\u094D\u0930\u0947\u0915\u093F\u0902\u0917 \u0928\u094D\u092F\u0942\u091C\u093C \u0914\u0930 \u0932\u093E\u0907\u0935 \u0905\u092A\u0921\u0947\u091F \u0928\u094B\u091F\u093F\u092B\u093F\u0915\u0947\u0936\u0928 \u0938\u0915\u094D\u0937\u092E \u0915\u0930\u0947\u0902",
+    feedHeadingEn: "Your Personalized Feed",
+    feedHeadingHi: "\u0906\u092A\u0915\u0947 \u0932\u093F\u090F \u091A\u0941\u0928\u093F\u0902\u0926\u093E \u0916\u092C\u0930\u0947\u0902",
+    bookmarksHeadingEn: "Saved Bookmarks",
+    bookmarksHeadingHi: "\u0938\u0939\u0947\u091C\u0947 \u0917\u090F \u0932\u0947\u0916",
+    historyHeadingEn: "Reading History",
+    historyHeadingHi: "\u092A\u0920\u0928 \u0907\u0924\u093F\u0939\u093E\u0938",
+    supportBoxEnabled: true,
+    supportTitleEn: "Reader Account & Privacy Support",
+    supportTitleHi: "\u092A\u093E\u0920\u0915 \u0916\u093E\u0924\u093E \u090F\u0935\u0902 \u0938\u0939\u093E\u092F\u0924\u093E",
+    supportBodyEn: "Your reading list, bookmarks, and topic preferences stay private to your account. Contact our reader desk for account or data deletion inquiries.",
+    supportBodyHi: "\u0906\u092A\u0915\u0940 \u092A\u0920\u0928 \u0938\u0942\u091A\u0940, \u092C\u0941\u0915\u092E\u093E\u0930\u094D\u0915 \u0914\u0930 \u092A\u0938\u0902\u0926 \u0915\u0940 \u0936\u094D\u0930\u0947\u0923\u093F\u092F\u093E\u0901 \u092A\u0942\u0930\u0940 \u0924\u0930\u0939 \u0928\u093F\u091C\u0940 \u0930\u0939\u0924\u0940 \u0939\u0948\u0902\u0964 \u0916\u093E\u0924\u0947 \u092F\u093E \u0921\u0947\u091F\u093E \u0938\u0939\u093E\u092F\u0924\u093E \u0915\u0947 \u0932\u093F\u090F \u0939\u092E\u093E\u0930\u0947 \u092A\u093E\u0920\u0915 \u0921\u0947\u0938\u094D\u0915 \u0938\u0947 \u0938\u0902\u092A\u0930\u094D\u0915 \u0915\u0930\u0947\u0902\u0964",
+    supportEmail: settings?.contactEmail || "editorial@livenow24x7.com"
+  };
+}
+function normalizeSlug(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 64);
+}
+function sanitizeSafeMenuLink(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim().slice(0, 300);
+  if (!trimmed) return null;
+  const safe = sanitizeSafeUrl(trimmed);
+  if (safe === "#") return null;
+  return safe;
+}
+function sanitizeSitePages(input, fallback) {
+  const base = fallback && fallback.length > 0 ? fallback : buildDefaultSitePages();
+  if (!Array.isArray(input)) return base;
+  const seenSlugs = /* @__PURE__ */ new Set();
+  const sanitized = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw;
+    const slug = normalizeSlug(item.slug);
+    if (!slug || slug.length < 2 || seenSlugs.has(slug)) continue;
+    const titleEn = typeof item.titleEn === "string" ? item.titleEn.trim().slice(0, 140) : "";
+    const titleHi = typeof item.titleHi === "string" ? item.titleHi.trim().slice(0, 140) : "";
+    if (!titleEn && !titleHi) continue;
+    seenSlugs.add(slug);
+    const rawSections = Array.isArray(item.sections) ? item.sections : [];
+    const sections = [];
+    for (let idx = 0; idx < rawSections.length && sections.length < MAX_SECTIONS_PER_PAGE; idx += 1) {
+      const sec = rawSections[idx];
+      if (!sec || typeof sec !== "object") continue;
+      const s = sec;
+      const headingEn = typeof s.headingEn === "string" ? s.headingEn.trim().slice(0, 160) : "";
+      const headingHi = typeof s.headingHi === "string" ? s.headingHi.trim().slice(0, 160) : "";
+      const bodyEn = typeof s.bodyEn === "string" ? s.bodyEn.trim().slice(0, 6e3) : "";
+      const bodyHi = typeof s.bodyHi === "string" ? s.bodyHi.trim().slice(0, 6e3) : "";
+      if (!headingEn && !headingHi && !bodyEn && !bodyHi) continue;
+      const id = typeof s.id === "string" && s.id.trim() ? s.id.trim().slice(0, 64) : `${slug}-sec-${sections.length + 1}`;
+      sections.push({
+        id,
+        headingEn: headingEn || headingHi,
+        headingHi: headingHi || headingEn,
+        bodyEn: bodyEn || bodyHi,
+        bodyHi: bodyHi || bodyEn
+      });
+    }
+    sanitized.push({
+      slug,
+      titleEn: titleEn || titleHi,
+      titleHi: titleHi || titleEn,
+      subtitleEn: typeof item.subtitleEn === "string" ? item.subtitleEn.trim().slice(0, 260) : void 0,
+      subtitleHi: typeof item.subtitleHi === "string" ? item.subtitleHi.trim().slice(0, 260) : void 0,
+      seoDescription: typeof item.seoDescription === "string" ? item.seoDescription.trim().slice(0, 320) : void 0,
+      enabled: item.enabled !== false,
+      isSystem: Boolean(item.isSystem),
+      showContactBox: item.showContactBox !== false,
+      showContactForm: Boolean(item.showContactForm),
+      contactFormHeadingEn: typeof item.contactFormHeadingEn === "string" ? item.contactFormHeadingEn.trim().slice(0, 140) : void 0,
+      contactFormHeadingHi: typeof item.contactFormHeadingHi === "string" ? item.contactFormHeadingHi.trim().slice(0, 140) : void 0,
+      contactSuccessMessageEn: typeof item.contactSuccessMessageEn === "string" ? item.contactSuccessMessageEn.trim().slice(0, 260) : void 0,
+      contactSuccessMessageHi: typeof item.contactSuccessMessageHi === "string" ? item.contactSuccessMessageHi.trim().slice(0, 260) : void 0,
+      sections,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    if (sanitized.length >= MAX_PAGES) break;
+  }
+  return sanitized.length > 0 ? sanitized : base;
+}
+function sanitizeFooterLinkList(input, fallback) {
+  if (!Array.isArray(input)) return fallback;
+  const out = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < input.length && out.length < MAX_FOOTER_LINKS; i += 1) {
+    const raw = input[i];
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw;
+    const to = sanitizeSafeMenuLink(item.to);
+    if (!to) continue;
+    const labelEn = typeof item.labelEn === "string" ? item.labelEn.trim().slice(0, 70) : "";
+    const labelHi = typeof item.labelHi === "string" ? item.labelHi.trim().slice(0, 70) : "";
+    if (!labelEn && !labelHi) continue;
+    let id = typeof item.id === "string" && item.id.trim() ? item.id.trim().slice(0, 64) : `flink-${out.length + 1}`;
+    if (seenIds.has(id)) id = `${id}-${out.length + 1}`;
+    seenIds.add(id);
+    out.push({
+      id,
+      labelEn: labelEn || labelHi,
+      labelHi: labelHi || labelEn,
+      to,
+      enabled: item.enabled !== false,
+      order: typeof item.order === "number" && Number.isFinite(item.order) ? item.order : out.length + 1,
+      highlight: Boolean(item.highlight),
+      openInNewTab: Boolean(item.openInNewTab)
+    });
+  }
+  return out.sort((a, b) => a.order - b.order).map((item, idx) => ({ ...item, order: idx + 1 }));
+}
+function sanitizeFooterConfig(input, fallback) {
+  const base = fallback || buildDefaultFooterConfig();
+  if (!input || typeof input !== "object") return base;
+  const obj = input;
+  return {
+    aboutTextEn: typeof obj.aboutTextEn === "string" ? obj.aboutTextEn.trim().slice(0, 280) : base.aboutTextEn,
+    aboutTextHi: typeof obj.aboutTextHi === "string" ? obj.aboutTextHi.trim().slice(0, 280) : base.aboutTextHi,
+    showRegionalDesks: typeof obj.showRegionalDesks === "boolean" ? obj.showRegionalDesks : base.showRegionalDesks,
+    regionalHeadingEn: typeof obj.regionalHeadingEn === "string" && obj.regionalHeadingEn.trim() ? obj.regionalHeadingEn.trim().slice(0, 80) : base.regionalHeadingEn,
+    regionalHeadingHi: typeof obj.regionalHeadingHi === "string" && obj.regionalHeadingHi.trim() ? obj.regionalHeadingHi.trim().slice(0, 80) : base.regionalHeadingHi,
+    sectionsHeadingEn: typeof obj.sectionsHeadingEn === "string" && obj.sectionsHeadingEn.trim() ? obj.sectionsHeadingEn.trim().slice(0, 80) : base.sectionsHeadingEn,
+    sectionsHeadingHi: typeof obj.sectionsHeadingHi === "string" && obj.sectionsHeadingHi.trim() ? obj.sectionsHeadingHi.trim().slice(0, 80) : base.sectionsHeadingHi,
+    sectionLinks: sanitizeFooterLinkList(obj.sectionLinks, base.sectionLinks),
+    policiesHeadingEn: typeof obj.policiesHeadingEn === "string" && obj.policiesHeadingEn.trim() ? obj.policiesHeadingEn.trim().slice(0, 80) : base.policiesHeadingEn,
+    policiesHeadingHi: typeof obj.policiesHeadingHi === "string" && obj.policiesHeadingHi.trim() ? obj.policiesHeadingHi.trim().slice(0, 80) : base.policiesHeadingHi,
+    policyLinks: sanitizeFooterLinkList(obj.policyLinks, base.policyLinks),
+    copyrightTextEn: typeof obj.copyrightTextEn === "string" && obj.copyrightTextEn.trim() ? obj.copyrightTextEn.trim().slice(0, 180) : base.copyrightTextEn,
+    copyrightTextHi: typeof obj.copyrightTextHi === "string" && obj.copyrightTextHi.trim() ? obj.copyrightTextHi.trim().slice(0, 180) : base.copyrightTextHi,
+    showUtilityLinks: typeof obj.showUtilityLinks === "boolean" ? obj.showUtilityLinks : base.showUtilityLinks,
+    showSocialLinks: typeof obj.showSocialLinks === "boolean" ? obj.showSocialLinks : base.showSocialLinks
+  };
+}
+function sanitizeUserAccountPageConfig(input, fallback) {
+  const base = fallback || buildDefaultUserAccountPageConfig();
+  if (!input || typeof input !== "object") return base;
+  const obj = input;
+  const pickStr = (val, fb, maxLen) => typeof val === "string" && val.trim() ? val.trim().slice(0, maxLen) : fb;
+  const rawEmail = typeof obj.supportEmail === "string" ? obj.supportEmail.trim().slice(0, 160) : "";
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : base.supportEmail;
+  return {
+    kickerEn: pickStr(obj.kickerEn, base.kickerEn, 80),
+    kickerHi: pickStr(obj.kickerHi, base.kickerHi, 80),
+    titleEn: pickStr(obj.titleEn, base.titleEn, 120),
+    titleHi: pickStr(obj.titleHi, base.titleHi, 120),
+    guestSubtitleEn: pickStr(obj.guestSubtitleEn, base.guestSubtitleEn, 300),
+    guestSubtitleHi: pickStr(obj.guestSubtitleHi, base.guestSubtitleHi, 300),
+    preferencesHeadingEn: pickStr(obj.preferencesHeadingEn, base.preferencesHeadingEn, 100),
+    preferencesHeadingHi: pickStr(obj.preferencesHeadingHi, base.preferencesHeadingHi, 100),
+    notificationsLabelEn: pickStr(obj.notificationsLabelEn, base.notificationsLabelEn, 180),
+    notificationsLabelHi: pickStr(obj.notificationsLabelHi, base.notificationsLabelHi, 180),
+    feedHeadingEn: pickStr(obj.feedHeadingEn, base.feedHeadingEn, 100),
+    feedHeadingHi: pickStr(obj.feedHeadingHi, base.feedHeadingHi, 100),
+    bookmarksHeadingEn: pickStr(obj.bookmarksHeadingEn, base.bookmarksHeadingEn, 100),
+    bookmarksHeadingHi: pickStr(obj.bookmarksHeadingHi, base.bookmarksHeadingHi, 100),
+    historyHeadingEn: pickStr(obj.historyHeadingEn, base.historyHeadingEn, 100),
+    historyHeadingHi: pickStr(obj.historyHeadingHi, base.historyHeadingHi, 100),
+    supportBoxEnabled: typeof obj.supportBoxEnabled === "boolean" ? obj.supportBoxEnabled : base.supportBoxEnabled,
+    supportTitleEn: pickStr(obj.supportTitleEn, base.supportTitleEn, 120),
+    supportTitleHi: pickStr(obj.supportTitleHi, base.supportTitleHi, 120),
+    supportBodyEn: pickStr(obj.supportBodyEn, base.supportBodyEn, 600),
+    supportBodyHi: pickStr(obj.supportBodyHi, base.supportBodyHi, 600),
+    supportEmail: validEmail
   };
 }
 
@@ -4315,7 +4710,7 @@ function registerAmsRoutes(app, deps) {
       campaignId: typeof body.campaignId === "string" && body.campaignId.trim() ? body.campaignId.trim().slice(0, 60) : `camp-${Date.now().toString(36)}`,
       campaignName: String(body.campaignName || name).trim().slice(0, 120),
       advertiserId: typeof body.advertiserId === "string" && body.advertiserId.trim() ? body.advertiserId.trim().slice(0, 80) : "house-editorial",
-      advertiserName: String(body.advertiserName || (provider === "house" ? "Samachar Setu Editorial" : "Direct Sponsor")).trim().slice(0, 120),
+      advertiserName: String(body.advertiserName || (provider === "house" ? "Livenow24x7.com Editorial" : "Direct Sponsor")).trim().slice(0, 120),
       advertiserContact: String(body.advertiserContact || "").trim().slice(0, 160),
       placement,
       provider,
@@ -4679,7 +5074,7 @@ function registerAmsRoutes(app, deps) {
     if (typeof body.gamNetworkCode === "string") {
       const netCode = body.gamNetworkCode.trim().slice(0, 80);
       if (netCode && !/^\/?[0-9]{4,16}(\/[A-Za-z0-9_.-]+)?$/.test(netCode)) {
-        return res.status(400).json({ error: "Enter a valid Google Ad Manager network code (e.g. /12345678/samacharsetu)." });
+        return res.status(400).json({ error: "Enter a valid Google Ad Manager network code (e.g. /12345678/livenow24x7)." });
       }
       state.settings.gamNetworkCode = netCode;
     }
@@ -4843,6 +5238,47 @@ function loadCmsStoreFromDisk(dataDir) {
       }
     }
   }
+  const mergedSettings = parsed.settings ? { ...defaults.settings, ...parsed.settings } : defaults.settings;
+  let migratedBrand = false;
+  if (mergedSettings.brandNameEn === "Samachar Setu") {
+    mergedSettings.brandNameEn = defaults.settings.brandNameEn;
+    if (mergedSettings.brandNameHi === "\u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941") {
+      mergedSettings.brandNameHi = defaults.settings.brandNameHi;
+    }
+    if (mergedSettings.contactEmail === "editorial@samacharsetu.in") {
+      mergedSettings.contactEmail = defaults.settings.contactEmail;
+    }
+    if (mergedSettings.liveTvChannelName === "Samachar Setu Live HD") {
+      mergedSettings.liveTvChannelName = defaults.settings.liveTvChannelName;
+    }
+    if (mergedSettings.liveTvTitleEn?.includes("Samachar Setu")) {
+      mergedSettings.liveTvTitleEn = mergedSettings.liveTvTitleEn.replace(/Samachar Setu 24x7/g, "Livenow24x7.com").replace(/Samachar Setu/g, "Livenow24x7.com");
+    }
+    if (mergedSettings.liveTvTitleHi?.includes("\u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941")) {
+      mergedSettings.liveTvTitleHi = mergedSettings.liveTvTitleHi.replace(/समाचार सेतु 24x7/g, "Livenow24x7.com").replace(/समाचार सेतु/g, "Livenow24x7.com");
+    }
+    if (mergedSettings.socialLinks) {
+      mergedSettings.socialLinks = {
+        x: mergedSettings.socialLinks.x?.replace(/samacharsetu/g, "livenow24x7"),
+        facebook: mergedSettings.socialLinks.facebook?.replace(/samacharsetu/g, "livenow24x7"),
+        youtube: mergedSettings.socialLinks.youtube?.replace(/samacharsetu/g, "livenow24x7"),
+        whatsapp: mergedSettings.socialLinks.whatsapp?.replace(/samacharsetu/g, "livenow24x7")
+      };
+    }
+    if (mergedSettings.navigationMenus?.topNetworkMenu) {
+      mergedSettings.navigationMenus = {
+        ...mergedSettings.navigationMenus,
+        topNetworkMenu: mergedSettings.navigationMenus.topNetworkMenu.map(
+          (item) => item.labelEn === "Samachar Setu" ? {
+            ...item,
+            labelEn: "Livenow24x7.com",
+            labelHi: item.labelHi === "\u0938\u092E\u093E\u091A\u093E\u0930 \u0938\u0947\u0924\u0941" ? "Livenow24x7.com" : item.labelHi
+          } : item
+        )
+      };
+    }
+    migratedBrand = true;
+  }
   const hydrated = {
     version: typeof parsed.version === "number" ? parsed.version : 1,
     initializedAt: typeof parsed.initializedAt === "string" ? parsed.initializedAt : defaults.initializedAt,
@@ -4857,13 +5293,16 @@ function loadCmsStoreFromDisk(dataDir) {
     media: Array.isArray(parsed.media) ? parsed.media : defaults.media,
     redirects: Array.isArray(parsed.redirects) ? parsed.redirects : defaults.redirects,
     activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : defaults.activityLogs,
-    settings: parsed.settings ? { ...defaults.settings, ...parsed.settings } : defaults.settings,
+    settings: mergedSettings,
     cmsUsers: Array.isArray(parsed.cmsUsers) ? parsed.cmsUsers : defaults.cmsUsers,
     claimedAdminHash: parsed.claimedAdminHash ?? null,
     sessions,
     searchQueries,
     pageViews: typeof parsed.pageViews === "number" ? parsed.pageViews : defaults.pageViews
   };
+  if (migratedBrand) {
+    saveCmsStoreToDisk(hydrated, dataDir);
+  }
   return { store: hydrated, loadedFromDisk: true };
 }
 function saveCmsStoreToDisk(store, dataDir) {
@@ -4943,7 +5382,7 @@ function validateEnvironment(env = process.env, options = {}) {
   let appUrl = `http://localhost:${port}`;
   if (isProd) {
     if (!rawAppUrl || isPlaceholderUrl(rawAppUrl)) {
-      errors.push("APP_URL must be set to your live HTTPS domain in production (e.g. https://samacharsetu.in).");
+      errors.push("APP_URL must be set to your live HTTPS domain in production (e.g. https://livenow24x7.com).");
     } else {
       try {
         const parsed = new URL(rawAppUrl);
@@ -5325,7 +5764,7 @@ data: ${JSON.stringify(payload)}
             publishedArticlesCount += 1;
             store.activityLogs.unshift({
               id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              actorEmail: "scheduler@samacharsetu.in",
+              actorEmail: "scheduler@livenow24x7.com",
               action: "SCHEDULED_PUBLISHED",
               entityType: "article",
               entityId: article.id,
@@ -6259,12 +6698,12 @@ data: ${JSON.stringify({ status: "live", time: (/* @__PURE__ */ new Date()).toIS
       subcategorySlug: typeof body.subcategorySlug === "string" ? body.subcategorySlug : void 0,
       tags: Array.isArray(body.tags) ? body.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 10) : [],
       authorId: session.userId,
-      authorName: String(body.authorName || session.name || "Samachar Setu Bureau").trim().slice(0, 100),
+      authorName: String(body.authorName || session.name || "Livenow24x7.com Bureau").trim().slice(0, 100),
       authorRole: String(body.authorRole || "Editorial Desk").trim().slice(0, 100),
       featuredImage: sanitizeSafeUrl(body.featuredImage) !== "#" ? sanitizeSafeUrl(body.featuredImage) : store.media[0]?.url || "",
       imageAlt: String(body.imageAlt || body.titleEn).trim().slice(0, 240),
       imageCaption: String(body.imageCaption || "").trim().slice(0, 300),
-      imageCredit: String(body.imageCredit || "Samachar Setu Bureau").trim().slice(0, 140),
+      imageCredit: String(body.imageCredit || "Livenow24x7.com Bureau").trim().slice(0, 140),
       status,
       language: ["both", "hi", "en"].includes(body.language) ? body.language : "both",
       isBreaking: Boolean(body.isBreaking),
@@ -6792,7 +7231,7 @@ data: ${JSON.stringify({ status: "live", time: (/* @__PURE__ */ new Date()).toIS
       altHi: String(altEn || title || "\u0938\u0902\u092A\u093E\u0926\u0915\u0940\u092F \u0924\u0938\u094D\u0935\u0940\u0930").slice(0, 200),
       captionEn: String(captionEn || "").slice(0, 240),
       captionHi: String(captionEn || "").slice(0, 240),
-      credit: String(credit || "Samachar Setu").slice(0, 100),
+      credit: String(credit || "Livenow24x7.com").slice(0, 100),
       width: 1200,
       height: 800,
       active: true,
@@ -6899,6 +7338,34 @@ data: ${JSON.stringify({ status: "live", time: (/* @__PURE__ */ new Date()).toIS
       if (typeof body.accentColor === "string" && /^#[0-9a-fA-F]{6}$/.test(body.accentColor)) {
         store.settings.accentColor = body.accentColor;
       }
+      if (typeof body.contactEmail === "string" && body.contactEmail.trim()) {
+        const cleanEmail = body.contactEmail.trim().slice(0, 160);
+        if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          store.settings.contactEmail = cleanEmail;
+        }
+      }
+      if (typeof body.editorialPhone === "string") {
+        store.settings.editorialPhone = body.editorialPhone.trim().slice(0, 40);
+      }
+      if (typeof body.officeAddress === "string") {
+        store.settings.officeAddress = body.officeAddress.trim().slice(0, 260);
+      }
+      if (body.socialLinks && typeof body.socialLinks === "object") {
+        const sl = body.socialLinks;
+        const nextSocial = { ...store.settings.socialLinks };
+        for (const key of ["x", "facebook", "youtube", "whatsapp"]) {
+          if (typeof sl[key] === "string") {
+            const rawVal = sl[key].trim();
+            if (!rawVal) {
+              nextSocial[key] = "";
+            } else {
+              const safe = sanitizeSafeUrl(rawVal);
+              if (safe !== "#") nextSocial[key] = safe;
+            }
+          }
+        }
+        store.settings.socialLinks = nextSocial;
+      }
       if (typeof body.liveTvActive === "boolean") store.settings.liveTvActive = body.liveTvActive;
       if (typeof body.liveTvTitleEn === "string") store.settings.liveTvTitleEn = body.liveTvTitleEn.slice(0, 200);
       if (typeof body.liveTvTitleHi === "string") store.settings.liveTvTitleHi = body.liveTvTitleHi.slice(0, 200);
@@ -6911,12 +7378,24 @@ data: ${JSON.stringify({ status: "live", time: (/* @__PURE__ */ new Date()).toIS
           store.settings.navigationMenus
         );
       }
+      if (Array.isArray(body.sitePages)) {
+        store.settings.sitePages = sanitizeSitePages(body.sitePages, store.settings.sitePages);
+      }
+      if (body.footerConfig && typeof body.footerConfig === "object") {
+        store.settings.footerConfig = sanitizeFooterConfig(body.footerConfig, store.settings.footerConfig);
+      }
+      if (body.userAccountPage && typeof body.userAccountPage === "object") {
+        store.settings.userAccountPage = sanitizeUserAccountPageConfig(
+          body.userAccountPage,
+          store.settings.userAccountPage
+        );
+      }
     }
     if (canEditHomepage && Array.isArray(body.homepageSections)) {
       store.settings.homepageSections = body.homepageSections.slice(0, 20);
     }
     store.settings.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const changeSummary = body.navigationMenus && typeof body.navigationMenus === "object" ? "Updated site settings & navigation menus" : "Updated site settings / homepage layout";
+    const changeSummary = Array.isArray(body.sitePages) || body.footerConfig || body.userAccountPage ? "Updated site pages, footer, and user account info" : body.navigationMenus && typeof body.navigationMenus === "object" ? "Updated site settings & navigation menus" : "Updated site settings / homepage layout";
     recordAudit(actor, "SETTINGS_UPDATED", "settings", "global", changeSummary);
     broadcastEvent("settings_updated", store.settings);
     res.json({ data: store.settings });
@@ -7034,14 +7513,14 @@ async function startServer() {
   const { app, config, cleanup } = instance;
   const server = app.listen(config.port, config.host, () => {
     console.log(
-      `Samachar Setu (${config.nodeEnv}) running on http://${config.host}:${config.port}`
+      `Livenow24x7.com (${config.nodeEnv}) running on http://${config.host}:${config.port}`
     );
   });
   let shuttingDown = false;
   const gracefulShutdown = (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log(`Received ${signal}; shutting down Samachar Setu server gracefully...`);
+    console.log(`Received ${signal}; shutting down Livenow24x7.com server gracefully...`);
     cleanup();
     const forceTimer = setTimeout(() => {
       console.error("Graceful shutdown timed out; exiting process.");
@@ -7064,7 +7543,7 @@ async function startServer() {
 var isRunningUnderTestRunner = process.env.NODE_ENV === "test" || process.env.SKIP_AUTO_START === "true" || process.argv.includes("--test") || process.execArgv.includes("--test");
 if (!isRunningUnderTestRunner) {
   startServer().catch((err) => {
-    console.error("Failed to start Samachar Setu server:", err instanceof Error ? err.message : err);
+    console.error("Failed to start Livenow24x7.com server:", err instanceof Error ? err.message : err);
     process.exit(1);
   });
 }

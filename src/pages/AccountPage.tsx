@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bookmark, Clock, LogIn, LogOut, ShieldCheck, Sliders } from 'lucide-react';
+import { Bookmark, Clock, HelpCircle, LogIn, LogOut, ShieldCheck, Sliders } from 'lucide-react';
 import { usePortal } from '../context/PortalContext';
 import { useDocumentSeo } from '../hooks/useDocumentSeo';
+import { resolveUserAccountPageConfig } from '../lib/site-pages';
 
 export function AccountPage() {
   const {
@@ -23,9 +24,11 @@ export function AccountPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
 
+  const acctCopy = resolveUserAccountPageConfig(settings);
+
   useDocumentSeo({
-    title: `${lang === 'hi' ? 'पाठक खाता व बुकमार्क' : 'Reader Account & Bookmarks'} | ${settings.brandNameEn}`,
-    description: 'Manage your reading preferences, saved bookmarks, reading history, and Google account.',
+    title: `${lang === 'hi' ? acctCopy.titleHi : acctCopy.titleEn} | ${settings.brandNameEn}`,
+    description: lang === 'hi' ? acctCopy.guestSubtitleHi : acctCopy.guestSubtitleEn,
     canonicalPath: '/account',
   });
 
@@ -57,17 +60,17 @@ export function AccountPage() {
       <header className="rgb-page-masthead p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs font-bold uppercase tracking-wider rgb-accent-text">
-            {lang === 'hi' ? 'व्यक्तिगत समाचार प्रोफ़ाइल' : 'Personalized Reader Desk'}
+            {lang === 'hi' ? acctCopy.kickerHi : acctCopy.kickerEn}
           </p>
           <h1 className="font-editorial text-3xl font-bold text-neutral-950 dark:text-white">
-            {lang === 'hi' ? 'मेरा पाठक खाता' : 'Reader Account & Personalization'}
+            {lang === 'hi' ? acctCopy.titleHi : acctCopy.titleEn}
           </h1>
           <p className="text-sm text-neutral-600 dark:text-neutral-300">
             {firebaseUser
               ? `Signed in as ${firebaseUser.displayName || firebaseUser.email} (${firebaseUser.email})`
               : lang === 'hi'
-                ? 'क्लाउड पर बुकमार्क और व्यक्तिगत न्यूज़ फ़ीड सहेजने के लिए Google से साइन इन करें।'
-                : 'Sign in with Google to sync bookmarks and category preferences securely to Firestore.'}
+                ? acctCopy.guestSubtitleHi
+                : acctCopy.guestSubtitleEn}
           </p>
         </div>
 
@@ -118,7 +121,7 @@ export function AccountPage() {
             <div className="flex items-center justify-between">
               <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white inline-flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-[#b91c1c]" />
-                {lang === 'hi' ? 'आपकी पसंद की श्रेणियाँ' : 'Preferred Desks & Notifications'}
+                {lang === 'hi' ? acctCopy.preferencesHeadingHi : acctCopy.preferencesHeadingEn}
               </h2>
               {savedToast && <span className="text-xs font-semibold text-emerald-600">{savedToast}</span>}
             </div>
@@ -152,16 +155,14 @@ export function AccountPage() {
                 className="accent-[#b91c1c]"
               />
               <span>
-                {lang === 'hi'
-                  ? 'ब्रेकिंग न्यूज़ और लाइव अपडेट नोटिफिकेशन सक्षम करें'
-                  : 'Enable breaking news and morning policy brief alerts'}
+                {lang === 'hi' ? acctCopy.notificationsLabelHi : acctCopy.notificationsLabelEn}
               </span>
             </label>
           </section>
 
           <section className="space-y-4">
             <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white">
-              {lang === 'hi' ? 'आपके लिए चुनिंदा खबरें' : 'Your Personalized Feed'}
+              {lang === 'hi' ? acctCopy.feedHeadingHi : acctCopy.feedHeadingEn}
             </h2>
             <div className="divide-y divide-neutral-200 dark:divide-neutral-800 border-t border-neutral-200 dark:border-neutral-800">
               {personalizedArticles.slice(0, 5).map((art) => (
@@ -182,12 +183,12 @@ export function AccountPage() {
           </section>
         </div>
 
-        {/* Right: Bookmarks & Reading History */}
+        {/* Right: Bookmarks, Reading History & Reader Support Info */}
         <div className="lg:col-span-5 space-y-8">
           <section className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-6 space-y-4">
             <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white inline-flex items-center gap-2">
               <Bookmark className="w-4 h-4 text-[#b91c1c]" />
-              {lang === 'hi' ? 'सहेजे गए लेख' : 'Saved Bookmarks'} ({bookmarks.length})
+              {lang === 'hi' ? acctCopy.bookmarksHeadingHi : acctCopy.bookmarksHeadingEn} ({bookmarks.length})
             </h2>
             {bookmarks.length === 0 ? (
               <p className="text-xs text-neutral-500">
@@ -218,7 +219,7 @@ export function AccountPage() {
           <section className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-6 space-y-4">
             <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white inline-flex items-center gap-2">
               <Clock className="w-4 h-4 text-neutral-500" />
-              {lang === 'hi' ? 'पठन इतिहास' : 'Reading History'}
+              {lang === 'hi' ? acctCopy.historyHeadingHi : acctCopy.historyHeadingEn}
             </h2>
             {readingHistory.length === 0 ? (
               <p className="text-xs text-neutral-500">Articles you open will appear here for quick return.</p>
@@ -241,6 +242,26 @@ export function AccountPage() {
               </div>
             )}
           </section>
+
+          {acctCopy.supportBoxEnabled && (
+            <section className="bg-white dark:bg-[#121722] border border-neutral-200 dark:border-neutral-800 p-6 space-y-2.5">
+              <h2 className="font-editorial text-lg font-bold text-neutral-950 dark:text-white inline-flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-[#b91c1c]" />
+                {lang === 'hi' ? acctCopy.supportTitleHi : acctCopy.supportTitleEn}
+              </h2>
+              <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed whitespace-pre-line">
+                {lang === 'hi' ? acctCopy.supportBodyHi : acctCopy.supportBodyEn}
+              </p>
+              {acctCopy.supportEmail && (
+                <p className="text-xs font-data text-neutral-700 dark:text-neutral-300 pt-1">
+                  {lang === 'hi' ? 'सहायता ईमेल:' : 'Support Email:'}{' '}
+                  <a href={`mailto:${acctCopy.supportEmail}`} className="rgb-accent-text hover:underline">
+                    {acctCopy.supportEmail}
+                  </a>
+                </p>
+              )}
+            </section>
+          )}
         </div>
       </div>
     </div>

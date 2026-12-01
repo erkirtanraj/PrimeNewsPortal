@@ -138,7 +138,7 @@ test('CMS data and active editorial sessions persist across server restarts with
     const createdJson = await createRes.json();
     createdSlug = createdJson.data.slug;
 
-    // Save custom navigation menus under admin settings (with an unsafe link that must be stripped)
+    // Save custom navigation menus, editable site pages, footer config, and user account info (with unsafe links stripped)
     const menuRes = await fetch(`${srv1.baseUrl}/api/v1/admin/settings`, {
       method: 'PUT',
       headers: {
@@ -146,6 +146,7 @@ test('CMS data and active editorial sessions persist across server restarts with
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
+        contactEmail: 'desk@livenow24x7.com',
         navigationMenus: {
           headerMenu: [
             { id: 'home', labelEn: 'Home', labelHi: 'होम', to: '/', enabled: true, order: 1 },
@@ -153,17 +154,52 @@ test('CMS data and active editorial sessions persist across server restarts with
             { id: 'xss', labelEn: 'Bad', labelHi: 'Bad', to: 'javascript:alert(1)', enabled: true, order: 3 },
           ],
           topNetworkMenu: [
-            { id: 'brand', labelEn: 'Samachar Setu', labelHi: 'समाचार सेतु', to: '/', enabled: true, order: 1, isBrand: true },
+            { id: 'brand', labelEn: 'Livenow24x7.com', labelHi: 'Livenow24x7.com', to: '/', enabled: true, order: 1, isBrand: true },
           ],
           trendingTopicsMenu: [
             { id: 't1', labelEn: 'Budget Live', labelHi: 'बजट लाइव', to: '/search?q=Budget', enabled: true, order: 1 },
           ],
+        },
+        sitePages: [
+          {
+            slug: 'privacy-policy',
+            titleEn: 'Livenow24x7 Privacy Charter',
+            titleHi: 'गोपनीयता चार्टर',
+            enabled: true,
+            isSystem: true,
+            sections: [
+              { id: 'p1', headingEn: 'Reader Data', headingHi: 'पाठक डेटा', bodyEn: 'Zero third-party selling.', bodyHi: 'डेटा सुरक्षित है।' },
+            ],
+          },
+          {
+            slug: 'contact',
+            titleEn: 'Contact Livenow24x7 Desk',
+            titleHi: 'संपर्क करें',
+            enabled: true,
+            isSystem: true,
+            showContactForm: true,
+            sections: [
+              { id: 'c1', headingEn: 'Editorial Hotline', headingHi: 'हॉटलाइन', bodyEn: 'Available 24x7.', bodyHi: '24x7 उपलब्ध।' },
+            ],
+          },
+        ],
+        footerConfig: {
+          copyrightTextEn: '© {year} Livenow24x7.com News Network',
+          policyLinks: [
+            { id: 'p-bad', labelEn: 'Bad', labelHi: 'Bad', to: 'javascript:alert(1)', enabled: true, order: 1 },
+            { id: 'p-priv', labelEn: 'Privacy Policy', labelHi: 'गोपनीयता नीति', to: '/page/privacy-policy', enabled: true, order: 2 },
+          ],
+        },
+        userAccountPage: {
+          titleEn: 'Livenow24x7 Reader Profile',
+          supportEmail: 'readers@livenow24x7.com',
         },
       }),
     });
     assert.equal(menuRes.status, 200);
     const menuJson = await menuRes.json();
     assert.equal(menuJson.data.navigationMenus.headerMenu.length, 2, 'unsafe javascript: menu item must be stripped');
+    assert.equal(menuJson.data.footerConfig.policyLinks.length, 1, 'unsafe javascript: footer link must be stripped');
   } finally {
     await srv1.close();
   }
@@ -183,11 +219,15 @@ test('CMS data and active editorial sessions persist across server restarts with
     const articleJson = await articleRes.json();
     assert.equal(articleJson.data.titleEn, 'cPanel Production Persistence Verification Report');
 
-    // Saved navigationMenus must persist across restarts!
+    // Saved navigationMenus, sitePages, footerConfig, and userAccountPage must persist across restarts!
     const settingsRes = await fetch(`${srv2.baseUrl}/api/v1/settings`);
     assert.equal(settingsRes.status, 200);
     const settingsJson = await settingsRes.json();
+    assert.equal(settingsJson.data.contactEmail, 'desk@livenow24x7.com');
     assert.equal(settingsJson.data.navigationMenus.headerMenu[1].labelEn, 'Budget 2026');
+    assert.equal(settingsJson.data.sitePages[0].titleEn, 'Livenow24x7 Privacy Charter');
+    assert.equal(settingsJson.data.footerConfig.copyrightTextEn, '© {year} Livenow24x7.com News Network');
+    assert.equal(settingsJson.data.userAccountPage.titleEn, 'Livenow24x7 Reader Profile');
   } finally {
     await srv2.close();
     fs.rmSync(dataDir, { recursive: true, force: true });

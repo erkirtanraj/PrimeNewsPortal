@@ -33,6 +33,11 @@ import {
 } from './src/lib/editorial.ts';
 import { sanitizeNavigationMenus } from './src/lib/header-nav.ts';
 import {
+  sanitizeFooterConfig,
+  sanitizeSitePages,
+  sanitizeUserAccountPageConfig,
+} from './src/lib/site-pages.ts';
+import {
   generateImageSitemapXml,
   generateNewsSitemapXml,
   generateRobotsTxt,
@@ -2221,6 +2226,34 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
       if (typeof body.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.accentColor)) {
         store.settings.accentColor = body.accentColor;
       }
+      if (typeof body.contactEmail === 'string' && body.contactEmail.trim()) {
+        const cleanEmail = body.contactEmail.trim().slice(0, 160);
+        if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          store.settings.contactEmail = cleanEmail;
+        }
+      }
+      if (typeof body.editorialPhone === 'string') {
+        store.settings.editorialPhone = body.editorialPhone.trim().slice(0, 40);
+      }
+      if (typeof body.officeAddress === 'string') {
+        store.settings.officeAddress = body.officeAddress.trim().slice(0, 260);
+      }
+      if (body.socialLinks && typeof body.socialLinks === 'object') {
+        const sl = body.socialLinks as Record<string, unknown>;
+        const nextSocial = { ...store.settings.socialLinks };
+        for (const key of ['x', 'facebook', 'youtube', 'whatsapp'] as const) {
+          if (typeof sl[key] === 'string') {
+            const rawVal = sl[key].trim();
+            if (!rawVal) {
+              nextSocial[key] = '';
+            } else {
+              const safe = sanitizeSafeUrl(rawVal);
+              if (safe !== '#') nextSocial[key] = safe;
+            }
+          }
+        }
+        store.settings.socialLinks = nextSocial;
+      }
       if (typeof body.liveTvActive === 'boolean') store.settings.liveTvActive = body.liveTvActive;
       if (typeof body.liveTvTitleEn === 'string') store.settings.liveTvTitleEn = body.liveTvTitleEn.slice(0, 200);
       if (typeof body.liveTvTitleHi === 'string') store.settings.liveTvTitleHi = body.liveTvTitleHi.slice(0, 200);
@@ -2233,15 +2266,29 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
           store.settings.navigationMenus
         );
       }
+      if (Array.isArray(body.sitePages)) {
+        store.settings.sitePages = sanitizeSitePages(body.sitePages, store.settings.sitePages);
+      }
+      if (body.footerConfig && typeof body.footerConfig === 'object') {
+        store.settings.footerConfig = sanitizeFooterConfig(body.footerConfig, store.settings.footerConfig);
+      }
+      if (body.userAccountPage && typeof body.userAccountPage === 'object') {
+        store.settings.userAccountPage = sanitizeUserAccountPageConfig(
+          body.userAccountPage,
+          store.settings.userAccountPage
+        );
+      }
     }
     if (canEditHomepage && Array.isArray(body.homepageSections)) {
       store.settings.homepageSections = body.homepageSections.slice(0, 20);
     }
     store.settings.updatedAt = new Date().toISOString();
     const changeSummary =
-      body.navigationMenus && typeof body.navigationMenus === 'object'
-        ? 'Updated site settings & navigation menus'
-        : 'Updated site settings / homepage layout';
+      Array.isArray(body.sitePages) || body.footerConfig || body.userAccountPage
+        ? 'Updated site pages, footer, and user account info'
+        : body.navigationMenus && typeof body.navigationMenus === 'object'
+          ? 'Updated site settings & navigation menus'
+          : 'Updated site settings / homepage layout';
     recordAudit(actor, 'SETTINGS_UPDATED', 'settings', 'global', changeSummary);
     broadcastEvent('settings_updated', store.settings);
     res.json({ data: store.settings });
