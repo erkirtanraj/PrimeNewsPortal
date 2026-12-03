@@ -3,6 +3,12 @@
     "database": "ai-studio-primenewsportal-c8444e03-a12f-475e-ae84-052457a227a5",
     "rules": "firestore.rules"
   },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8080
+    }
+  },
   "hosting": {
     "public": "dist",
     "ignore": [

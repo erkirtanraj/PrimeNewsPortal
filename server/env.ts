@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { ProxyMode } from './security-middleware.ts';
 
 export interface AppEnvConfig {
   nodeEnv: 'development' | 'production' | 'test';
@@ -15,6 +16,13 @@ export interface AppEnvConfig {
   dataDir: string;
   corsOrigins: string[];
   trustProxy: number;
+  proxyMode: ProxyMode;
+  cookieSameSite: 'lax' | 'strict' | 'none';
+  redisUrl?: string;
+  rateLimitMaxBuckets: number;
+  maxBackups: number;
+  enableCsp: boolean;
+  analyticsEnabled: boolean;
   adsensePublisherId?: string;
   gamNetworkCode?: string;
   geminiConfigured: boolean;
@@ -145,11 +153,17 @@ export function validateEnvironment(
   if (appOrigin) corsSet.add(appOrigin);
   if (env.CORS_ORIGINS) {
     for (const part of env.CORS_ORIGINS.split(',')) {
-      const origin = parseOrigin(part.trim());
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      if (trimmed === '*') {
+        errors.push('CORS_ORIGINS cannot contain wildcard "*"; specify explicit origins.');
+        continue;
+      }
+      const origin = parseOrigin(trimmed);
       if (origin) {
         corsSet.add(origin);
-      } else if (part.trim()) {
-        warnings.push(`Ignoring invalid CORS_ORIGINS entry: "${part.trim()}"`);
+      } else {
+        warnings.push(`Ignoring invalid CORS_ORIGINS entry: "${trimmed}"`);
       }
     }
   }
@@ -167,9 +181,99 @@ export function validateEnvironment(
   }
   const gamNetworkCode = env.VITE_GAM_NETWORK_CODE?.trim() || undefined;
 
-  // Trust proxy depth (cPanel Apache/Nginx reverse proxy)
-  const rawTrust = Number(env.TRUST_PROXY ?? 1);
-  const trustProxy = Number.isInteger(rawTrust) && rawTrust >= 0 && rawTrust <= 5 ? rawTrust : 1;
+  // Trust proxy depth & proxy topology (direct | cpanel | cloudflare)
+  const rawTrustStr = env.TRUST_PROXY?.trim();
+  let trustProxy = 1;
+  if (rawTrustStr !== undefined && rawTrustStr !== '') {
+    const parsedTrust = Number(rawTrustStr);
+    if (!Number.isInteger(parsedTrust) || parsedTrust < 0 || parsedTrust > 5) {
+      errors.push('TRUST_PROXY must be an integer between 0 and 5.');
+    } else {
+      trustProxy = parsedTrust;
+    }
+  }
+
+  const rawProxyMode = env.PROXY_MODE?.trim().toLowerCase();
+  let proxyMode: ProxyMode;
+  if (!rawProxyMode) {
+    proxyMode = trustProxy === 0 ? 'direct' : trustProxy >= 2 ? 'cloudflare' : 'cpanel';
+  } else if (rawProxyMode === 'direct' || rawProxyMode === 'cpanel' || rawProxyMode === 'cloudflare') {
+    proxyMode = rawProxyMode;
+  } else {
+    errors.push('PROXY_MODE must be one of: direct, cpanel, cloudflare.');
+    proxyMode = 'cpanel';
+  }
+
+  if (proxyMode === 'direct' && rawTrustStr !== undefined && trustProxy > 0) {
+    warnings.push('PROXY_MODE=direct ignores forwarded IP headers; forcing TRUST_PROXY=0.');
+    trustProxy = 0;
+  } else if (proxyMode === 'cloudflare' && trustProxy < 1) {
+    if (isProd) {
+      errors.push('PROXY_MODE=cloudflare requires TRUST_PROXY >= 1 (typically 2 behind Cloudflare + cPanel).');
+    } else {
+      warnings.push('PROXY_MODE=cloudflare expects TRUST_PROXY >= 1.');
+    }
+  }
+
+  // Session cookie SameSite policy
+  const rawSameSite = (env.COOKIE_SAMESITE || 'lax').trim().toLowerCase();
+  let cookieSameSite: 'lax' | 'strict' | 'none' = 'lax';
+  if (rawSameSite === 'lax' || rawSameSite === 'strict' || rawSameSite === 'none') {
+    cookieSameSite = rawSameSite;
+  } else {
+    errors.push('COOKIE_SAMESITE must be one of: lax, strict, none.');
+  }
+
+  // Optional Redis rate-limit store URL
+  const rawRedisUrl = env.REDIS_URL?.trim();
+  let redisUrl: string | undefined;
+  if (rawRedisUrl) {
+    try {
+      const parsedRedis = new URL(rawRedisUrl);
+      if (parsedRedis.protocol !== 'redis:' && parsedRedis.protocol !== 'rediss:') {
+        errors.push('REDIS_URL must start with redis:// or rediss://.');
+      } else {
+        redisUrl = rawRedisUrl;
+      }
+    } catch {
+      errors.push('REDIS_URL is not a valid URL.');
+    }
+  }
+
+  // Bounded rate limit bucket cap
+  const rawMaxBuckets = env.RATE_LIMIT_MAX_BUCKETS?.trim();
+  let rateLimitMaxBuckets = 10_000;
+  if (rawMaxBuckets) {
+    const parsedBuckets = Number(rawMaxBuckets);
+    if (!Number.isInteger(parsedBuckets) || parsedBuckets < 100 || parsedBuckets > 500_000) {
+      errors.push('RATE_LIMIT_MAX_BUCKETS must be an integer between 100 and 500000.');
+    } else {
+      rateLimitMaxBuckets = parsedBuckets;
+    }
+  }
+
+  // Backup rotation retention count
+  const rawMaxBackups = env.MAX_BACKUPS?.trim();
+  let maxBackups = 10;
+  if (rawMaxBackups) {
+    const parsedBackups = Number(rawMaxBackups);
+    if (!Number.isInteger(parsedBackups) || parsedBackups < 2 || parsedBackups > 100) {
+      errors.push('MAX_BACKUPS must be an integer between 2 and 100.');
+    } else {
+      maxBackups = parsedBackups;
+    }
+  }
+
+  // Production CSP toggle (enabled by default in production and test)
+  const rawEnableCsp = env.ENABLE_CSP?.trim().toLowerCase();
+  const enableCsp =
+    rawEnableCsp === 'true'
+      ? true
+      : rawEnableCsp === 'false'
+        ? false
+        : isProd || isTest;
+
+  const analyticsEnabled = env.ENABLE_ANALYTICS?.trim().toLowerCase() === 'true';
 
   // Firebase client config presence check
   const firebaseConfigPath = path.resolve(cwd, 'firebase-applet-config.json');
@@ -200,6 +304,13 @@ export function validateEnvironment(
       dataDir,
       corsOrigins: Array.from(corsSet),
       trustProxy,
+      proxyMode,
+      cookieSameSite,
+      redisUrl,
+      rateLimitMaxBuckets,
+      maxBackups,
+      enableCsp,
+      analyticsEnabled,
       adsensePublisherId,
       gamNetworkCode,
       geminiConfigured,
@@ -209,3 +320,4 @@ export function validateEnvironment(
     warnings,
   };
 }
+

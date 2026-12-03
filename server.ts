@@ -44,21 +44,48 @@ import {
   generateSitemapIndexXml,
 } from './src/lib/seo-xml.ts';
 import {
-  loadAmsStateFromDisk,
+  createAmsBackupSnapshot,
+  enqueueAmsSave,
+  getAmsStoreHealth,
+  loadAmsStateWithEngine,
   registerAmsRoutes,
   saveAmsStateToDisk,
   syncCampaignSchedules,
+  verifyAmsBackup,
   type AmsState,
 } from './server/ams.ts';
 import {
   checkDataDirWritable,
+  createCmsBackupSnapshot,
+  enqueueCmsSave,
+  getCmsStoreHealth,
   hasPersistedAdminCredentials,
   loadCmsStoreFromDisk,
   saveCmsStoreToDisk,
+  verifyCmsBackup,
+  type CmsStoreState,
   type CmsUserRecord,
   type RuntimeCmsStore,
 } from './server/cms-store.ts';
 import { validateEnvironment, type AppEnvConfig } from './server/env.ts';
+import type { JsonStoreEngine } from './server/json-store-engine.ts';
+import {
+  PersistentSchedulerLock,
+  type SchedulerExecutionResult,
+  type SchedulerJobRunLog,
+} from './server/scheduler-lock.ts';
+import {
+  buildProductionCspDirectives,
+  createOriginGuardMiddleware,
+  createRateLimitMiddleware,
+  createRateLimitStore,
+  resolveClientIp,
+  type RateLimitStore,
+} from './server/security-middleware.ts';
+import {
+  HashedSessionManager,
+  type CookieSecurityOptions,
+} from './server/session-security.ts';
 import type {
   AccessLevel,
   Article,
@@ -77,10 +104,11 @@ import type {
 
 dotenv.config();
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 interface ResolvedAdminSession {
-  token: string;
+  sessionId: string;
+  tokenHash: string;
   userId: string;
   name: string;
   email: string;
@@ -88,6 +116,7 @@ interface ResolvedAdminSession {
   permissions: PermissionKey[];
   allowedCategories: string[];
   expiresAt: number;
+  authSource: 'cookie' | 'bearer';
 }
 
 type AuthedRequest = Request & {
@@ -107,7 +136,12 @@ export interface PortalAppInstance {
   config: AppEnvConfig;
   store: RuntimeCmsStore;
   amsState: AmsState;
-  processScheduledArticles: () => { publishedArticlesCount: number; campaignsUpdated: boolean };
+  cmsEngine: JsonStoreEngine<CmsStoreState>;
+  amsEngine: JsonStoreEngine<AmsState>;
+  schedulerLock: PersistentSchedulerLock;
+  rateLimitStore: RateLimitStore;
+  processScheduledArticles: (trigger?: SchedulerJobRunLog['trigger']) => SchedulerExecutionResult;
+  flushPersistence: () => Promise<void>;
   cleanup: () => void;
 }
 
@@ -148,37 +182,6 @@ function verifyTimingSafeSecret(input: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-function readCookieValue(req: Request, name: string): string | null {
-  const cookieHeader = req.headers.cookie;
-  if (!cookieHeader) return null;
-  for (const part of cookieHeader.split(';')) {
-    const [k, ...v] = part.trim().split('=');
-    if (k === name && v.length > 0) {
-      try {
-        return decodeURIComponent(v.join('='));
-      } catch {
-        return null;
-      }
-    }
-  }
-  return null;
-}
-
-function setCmsSessionCookie(req: Request, res: Response, token: string, maxAgeSeconds: number, isProd: boolean) {
-  const isHttps =
-    req.secure ||
-    String(req.headers['x-forwarded-proto'] || '').includes('https') ||
-    isProd;
-  const parts = [
-    `ss_cms_session=${encodeURIComponent(token)}`,
-    'Path=/api/v1',
-    'HttpOnly',
-    `Max-Age=${maxAgeSeconds}`,
-    isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax',
-  ];
-  res.append('Set-Cookie', parts.join('; '));
-}
-
 export async function createPortalApp(options: CreatePortalAppOptions = {}): Promise<PortalAppInstance> {
   const sourceEnv = options.env || process.env;
   const provisionalDataDir = sourceEnv.DATA_DIR?.trim()
@@ -205,111 +208,158 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
   const IS_PROD = config.isProd;
   const SESSION_SECRET = config.sessionSecret;
 
-  // --- Persistent Disk-Backed AMS & CMS State ---
-  const amsState = loadAmsStateFromDisk(config.dataDir);
-  const { store } = loadCmsStoreFromDisk(config.dataDir);
-  const activeSessions = store.sessions;
+  // --- Durable Disk-Backed AMS & CMS State with Write Queues & Integrity Verification ---
+  const amsLoaded = loadAmsStateWithEngine(config.dataDir, { maxBackups: config.maxBackups });
+  const amsState = amsLoaded.state;
+  const amsEngine = amsLoaded.engine;
+
+  const cmsLoaded = loadCmsStoreFromDisk(config.dataDir, { maxBackups: config.maxBackups });
+  const store = cmsLoaded.store;
+  const cmsEngine = cmsLoaded.engine;
+
+  if (!options.quietLogs && !config.isTest) {
+    if (cmsLoaded.recoveredFromBackup) {
+      console.warn(`[cms:recovered] Restored CMS store from verified backup: ${cmsLoaded.recoveredFromBackup}`);
+    }
+    if (amsLoaded.recoveredFromBackup) {
+      console.warn(`[ams:recovered] Restored AMS store from verified backup: ${amsLoaded.recoveredFromBackup}`);
+    }
+    if (cmsLoaded.discardedLegacySessions > 0) {
+      console.warn(`[auth:migration] Invalidated ${cmsLoaded.discardedLegacySessions} legacy raw CMS sessions.`);
+    }
+    if (amsLoaded.discardedLegacySessions > 0) {
+      console.warn(`[auth:migration] Invalidated ${amsLoaded.discardedLegacySessions} legacy raw advertiser sessions.`);
+    }
+  }
+
+  // --- Hashed Editorial Session Manager (HMAC-SHA256 at rest, HttpOnly cookie + optional Bearer) ---
+  const cmsCookieOptions: CookieSecurityOptions = {
+    isProd: IS_PROD,
+    sameSite: config.cookieSameSite,
+  };
+
+  const cmsSessionManager = new HashedSessionManager({
+    prefix: 'cms',
+    cookieName: 'ln24x7_cms_session',
+    cookiePath: '/api/v1',
+    ttlMs: 1000 * 60 * 60 * 12,
+    maxTotalSessions: 500,
+    maxSessionsPerSubject: 5,
+    sessionSecret: SESSION_SECRET,
+  });
+  cmsSessionManager.hydrate(store.sessions, store.sessionEpoch);
+
+  function syncCmsSessionsToStore() {
+    store.sessions = cmsSessionManager.serialize();
+    store.sessionEpoch = cmsSessionManager.getEpoch();
+  }
 
   const persistCms = () => {
-    saveCmsStoreToDisk(store, config.dataDir);
+    syncCmsSessionsToStore();
+    void enqueueCmsSave(store, cmsEngine).catch((err) => {
+      if (!options.quietLogs && !config.isTest) {
+        console.error('[cms:persist-error]', err instanceof Error ? err.message : String(err));
+      }
+    });
+  };
+
+  const persistCmsSync = () => {
+    syncCmsSessionsToStore();
+    saveCmsStoreToDisk(store, config.dataDir, cmsEngine);
   };
 
   const persistAms = () => {
-    saveAmsStateToDisk(amsState, config.dataDir);
+    void enqueueAmsSave(amsState, amsEngine).catch((err) => {
+      if (!options.quietLogs && !config.isTest) {
+        console.error('[ams:persist-error]', err instanceof Error ? err.message : String(err));
+      }
+    });
+  };
+
+  const persistAmsSync = () => {
+    saveAmsStateToDisk(amsState, config.dataDir, amsEngine);
+  };
+
+  const flushPersistence = async () => {
+    await Promise.all([cmsEngine.flush(), amsEngine.flush()]);
   };
 
   function revokeUserSessions(userId: string) {
-    for (const [token, sess] of activeSessions.entries()) {
-      if (sess.userId === userId) {
-        activeSessions.delete(token);
-      }
-    }
+    cmsSessionManager.revokeForSubject(userId);
+    syncCmsSessionsToStore();
   }
 
   function issueSessionToken(user: CmsUserRecord, req?: Request, res?: Response): string {
-    const raw = crypto.randomBytes(24).toString('hex');
-    const sig = crypto.createHmac('sha256', SESSION_SECRET).update(raw).digest('hex');
-    const token = `${raw}.${sig}`;
-    activeSessions.set(token, {
-      userId: user.id,
-      email: user.email,
-      expiresAt: Date.now() + 1000 * 60 * 60 * 12,
+    const issued = cmsSessionManager.issue(user.id, user.email, req, res, cmsCookieOptions);
+    syncCmsSessionsToStore();
+    return issued.rawToken;
+  }
+
+  function authenticateAdminRequest(req: Request): {
+    session: ResolvedAdminSession | null;
+    csrfError?: string;
+  } {
+    const auth = cmsSessionManager.authenticate(req, {
+      allowedOrigins: config.corsOrigins,
+      isProd: IS_PROD,
     });
-    if (req && res) {
-      setCmsSessionCookie(req, res, token, 60 * 60 * 12, IS_PROD);
+    if (auth.csrfError) {
+      return { session: null, csrfError: auth.csrfError };
     }
-    return token;
-  }
-
-  function extractCmsToken(req: Request): { token: string; source: 'bearer' | 'cookie' } | null {
-    const header = req.headers.authorization;
-    if (header && header.startsWith('Bearer ')) {
-      return { token: header.slice('Bearer '.length).trim(), source: 'bearer' };
-    }
-    const cookieToken = readCookieValue(req, 'ss_cms_session');
-    if (cookieToken) {
-      return { token: cookieToken, source: 'cookie' };
-    }
-    return null;
-  }
-
-  function getSessionFromHeader(req: Request): ResolvedAdminSession | null {
-    const extracted = extractCmsToken(req);
-    if (!extracted) return null;
-
-    // Cross-site request forgery protection when relying on cookie auth for state-changing requests
-    if (
-      extracted.source === 'cookie' &&
-      !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())
-    ) {
-      const origin = req.headers.origin;
-      const requestedWith = req.headers['x-requested-with'];
-      if (origin && config.corsOrigins.length > 0 && !config.corsOrigins.includes(origin) && !requestedWith) {
-        return null;
-      }
-    }
-
-    const session = activeSessions.get(extracted.token);
-    if (!session) return null;
-    if (session.expiresAt < Date.now()) {
-      activeSessions.delete(extracted.token);
-      return null;
+    if (!auth.record) {
+      return { session: null };
     }
     // Always resolve live user record so suspension or permission revocation applies immediately
-    const liveUser = store.cmsUsers.find((u) => u.id === session.userId);
+    const liveUser = store.cmsUsers.find((u) => u.id === auth.record!.subjectId);
     if (!liveUser || liveUser.status !== 'active') {
-      activeSessions.delete(extracted.token);
-      return null;
+      cmsSessionManager.revokeForSubject(auth.record.subjectId);
+      syncCmsSessionsToStore();
+      persistCms();
+      return { session: null };
     }
     return {
-      token: extracted.token,
-      userId: liveUser.id,
-      name: liveUser.name,
-      email: liveUser.email,
-      accessLevel: liveUser.accessLevel,
-      permissions: resolveEffectivePermissions(liveUser),
-      allowedCategories: [...liveUser.allowedCategories],
-      expiresAt: session.expiresAt,
+      session: {
+        sessionId: auth.record.sessionId,
+        tokenHash: auth.record.tokenHash,
+        userId: liveUser.id,
+        name: liveUser.name,
+        email: liveUser.email,
+        accessLevel: liveUser.accessLevel,
+        permissions: resolveEffectivePermissions(liveUser),
+        allowedCategories: [...liveUser.allowedCategories],
+        expiresAt: auth.record.expiresAt,
+        authSource: auth.source || 'bearer',
+      },
     };
   }
 
+  function getSessionFromHeader(req: Request): ResolvedAdminSession | null {
+    return authenticateAdminRequest(req).session;
+  }
+
   function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-    const session = getSessionFromHeader(req);
-    if (!session) {
+    const auth = authenticateAdminRequest(req);
+    if (auth.csrfError) {
+      return res.status(403).json({ error: auth.csrfError });
+    }
+    if (!auth.session) {
       return res.status(401).json({ error: 'Authentication required for editorial CMS access.' });
     }
-    (req as AuthedRequest).adminSession = session;
+    (req as AuthedRequest).adminSession = auth.session;
     next();
   }
 
   function requirePermission(...anyOf: PermissionKey[]) {
     return (req: Request, res: Response, next: NextFunction) => {
-      const session = getSessionFromHeader(req);
-      if (!session) {
+      const auth = authenticateAdminRequest(req);
+      if (auth.csrfError) {
+        return res.status(403).json({ error: auth.csrfError });
+      }
+      if (!auth.session) {
         return res.status(401).json({ error: 'Authentication required for editorial CMS access.' });
       }
-      (req as AuthedRequest).adminSession = session;
-      if (anyOf.length > 0 && !anyOf.some((perm) => session.permissions.includes(perm))) {
+      (req as AuthedRequest).adminSession = auth.session;
+      if (anyOf.length > 0 && !anyOf.some((perm) => auth.session!.permissions.includes(perm))) {
         return res.status(403).json({
           error: `Access denied. Required permission: ${anyOf.join(' or ')}.`,
         });
@@ -318,39 +368,46 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     };
   }
 
-  // --- Bounded Sliding-Window Rate Limiter & Login Failure Throttling ---
-  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  // --- Bounded Rate Limiter Store (Memory Single-Process or Redis) & Login Failure Throttling ---
+  const rateLimitStore = createRateLimitStore(config.redisUrl, config.rateLimitMaxBuckets);
   const loginFailures = new Map<string, { count: number; lockedUntil: number }>();
+  const MAX_LOGIN_FAILURE_ENTRIES = 5_000;
 
-  function pruneMap<T extends { resetAt?: number; lockedUntil?: number }>(map: Map<string, T>, now: number) {
-    if (map.size <= 500) return;
-    for (const [k, v] of map.entries()) {
-      const expiry = v.resetAt ?? v.lockedUntil ?? 0;
-      if (expiry <= now) map.delete(k);
+  function pruneLoginFailures(now: number) {
+    for (const [k, v] of loginFailures.entries()) {
+      if (v.lockedUntil > 0 && v.lockedUntil <= now) loginFailures.delete(k);
+    }
+    if (loginFailures.size > MAX_LOGIN_FAILURE_ENTRIES) {
+      const excess = loginFailures.size - MAX_LOGIN_FAILURE_ENTRIES;
+      let removed = 0;
+      for (const k of loginFailures.keys()) {
+        loginFailures.delete(k);
+        removed += 1;
+        if (removed >= excess) break;
+      }
     }
   }
 
-  function rateLimit(maxRequests: number, windowMs: number) {
-    return (req: Request, res: Response, next: NextFunction) => {
-      const key = `${req.ip || 'local'}:${req.path}`;
-      const now = Date.now();
-      pruneMap(rateBuckets, now);
-      const bucket = rateBuckets.get(key);
-      if (!bucket || bucket.resetAt <= now) {
-        rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-        return next();
-      }
-      if (bucket.count >= maxRequests) {
-        return res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
-      }
-      bucket.count += 1;
-      next();
-    };
+  function rateLimit(bucketName: string, maxRequests: number, windowMs: number) {
+    return createRateLimitMiddleware(rateLimitStore, {
+      bucketName,
+      maxRequests,
+      windowMs,
+      trustProxy: config.trustProxy,
+      proxyMode: config.proxyMode,
+    });
+  }
+
+  function getClientIp(req: Request): string {
+    return resolveClientIp(req, {
+      trustProxy: config.trustProxy,
+      proxyMode: config.proxyMode,
+    });
   }
 
   function isLoginLocked(key: string): boolean {
     const now = Date.now();
-    pruneMap(loginFailures, now);
+    pruneLoginFailures(now);
     const entry = loginFailures.get(key);
     if (!entry) return false;
     if (entry.lockedUntil > now) return true;
@@ -362,6 +419,7 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
 
   function recordLoginFailure(key: string) {
     const now = Date.now();
+    pruneLoginFailures(now);
     const current = loginFailures.get(key) || { count: 0, lockedUntil: 0 };
     current.count += 1;
     if (current.count >= 10) {
@@ -405,58 +463,69 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     persistCms();
   }
 
-  // --- Persistent & Idempotent Scheduled Publishing Worker ---
-  let schedulerRunning = false;
-  function processScheduledArticles(): { publishedArticlesCount: number; campaignsUpdated: boolean } {
-    if (schedulerRunning) {
-      return { publishedArticlesCount: 0, campaignsUpdated: false };
-    }
-    schedulerRunning = true;
-    try {
-      const nowMs = Date.now();
-      let publishedArticlesCount = 0;
-      for (const article of store.articles) {
-        if (article.status === 'scheduled' && article.scheduledAt) {
-          const schedMs = Date.parse(article.scheduledAt);
-          if (!Number.isNaN(schedMs) && schedMs <= nowMs) {
-            article.status = 'published';
-            article.publishedAt = new Date(nowMs).toISOString();
-            article.updatedAt = article.publishedAt;
-            publishedArticlesCount += 1;
-            store.activityLogs.unshift({
-              id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              actorEmail: 'scheduler@livenow24x7.com',
-              action: 'SCHEDULED_PUBLISHED',
-              entityType: 'article',
-              entityId: article.id,
-              summary: `Auto-published scheduled article: ${article.titleEn}`.slice(0, 300),
-              createdAt: article.publishedAt,
-            });
+  // --- Cross-Process Persistent-Lock Scheduled Publishing Worker ---
+  const schedulerLock = new PersistentSchedulerLock({
+    dataDir: config.dataDir,
+    lockTtlMs: 30_000,
+    maxRetries: 3,
+  });
+
+  function processScheduledArticles(
+    trigger: SchedulerJobRunLog['trigger'] = 'request'
+  ): SchedulerExecutionResult {
+    return schedulerLock.runExclusive(
+      trigger,
+      () => {
+        const nowMs = Date.now();
+        const publishedArticleIds: string[] = [];
+
+        for (const article of store.articles) {
+          if (article.status === 'scheduled' && article.scheduledAt) {
+            const schedMs = Date.parse(article.scheduledAt);
+            if (!Number.isNaN(schedMs) && schedMs <= nowMs) {
+              article.status = 'published';
+              article.publishedAt = new Date(nowMs).toISOString();
+              article.updatedAt = article.publishedAt;
+              publishedArticleIds.push(article.id);
+              store.activityLogs.unshift({
+                id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                actorEmail: 'scheduler@livenow24x7.com',
+                action: 'SCHEDULED_PUBLISHED',
+                entityType: 'article',
+                entityId: article.id,
+                summary: `Auto-published scheduled article: ${article.titleEn}`.slice(0, 300),
+                createdAt: article.publishedAt,
+              });
+            }
           }
         }
-      }
-      if (publishedArticlesCount > 0) {
-        if (store.activityLogs.length > 200) store.activityLogs.length = 200;
-        persistCms();
-      }
-      const campaignsUpdated = syncCampaignSchedules(amsState, nowMs);
-      if (campaignsUpdated) {
-        persistAms();
-      }
-      if (publishedArticlesCount > 0 || campaignsUpdated) {
-        broadcastEvent('catalog_updated', { updatedAt: new Date(nowMs).toISOString() });
-      }
-      return { publishedArticlesCount, campaignsUpdated };
-    } finally {
-      schedulerRunning = false;
-    }
+
+        if (publishedArticleIds.length > 0) {
+          if (store.activityLogs.length > 200) store.activityLogs.length = 200;
+          persistCmsSync();
+        }
+
+        const campaignsUpdated = syncCampaignSchedules(amsState, nowMs);
+        if (campaignsUpdated) {
+          persistAmsSync();
+        }
+
+        if (publishedArticleIds.length > 0 || campaignsUpdated) {
+          broadcastEvent('catalog_updated', { updatedAt: new Date(nowMs).toISOString() });
+        }
+
+        return { publishedArticleIds, campaignsUpdated };
+      },
+      { logNoOp: trigger === 'cron' }
+    );
   }
 
   let schedulerInterval: NodeJS.Timeout | null = null;
+  let sessionPruneInterval: NodeJS.Timeout | null = null;
   if (!options.disableSchedulerInterval) {
     schedulerInterval = setInterval(() => {
       try {
-        processScheduledArticles();
+        processScheduledArticles('interval');
       } catch (err) {
         if (!options.quietLogs) {
           console.error('[scheduler:error]', err instanceof Error ? err.message : String(err));
@@ -464,6 +533,14 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
       }
     }, 30_000);
     schedulerInterval.unref();
+
+    sessionPruneInterval = setInterval(() => {
+      const removed = cmsSessionManager.pruneExpired();
+      if (removed > 0) {
+        persistCms();
+      }
+    }, 5 * 60_000);
+    sessionPruneInterval.unref();
   }
 
   function getRequestOrigin(req: Request): string {
@@ -473,8 +550,8 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     if (sourceEnv.APP_URL && sourceEnv.APP_URL !== 'MY_APP_URL' && sourceEnv.APP_URL.startsWith('http')) {
       return sourceEnv.APP_URL.replace(/\/$/, '');
     }
-    const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
-    const host = (req.headers['x-forwarded-host'] as string) || req.headers.host || `localhost:${PORT}`;
+    const proto = req.secure ? 'https' : req.protocol || 'http';
+    const host = req.headers.host || `localhost:${PORT}`;
     return `${proto}://${host}`;
   }
 
@@ -516,12 +593,20 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     next();
   });
 
-  // Security headers via Helmet (iframe-safe & compatible with YouTube embeds / AdSense / Firebase)
+  // Security headers via Helmet with strict production CSP
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: config.enableCsp
+        ? {
+            useDefaults: false,
+            directives: buildProductionCspDirectives({
+              isProd: IS_PROD,
+              analyticsEnabled: config.analyticsEnabled,
+            }),
+          }
+        : false,
       crossOriginEmbedderPolicy: false,
-      crossOriginOpenerPolicy: false,
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
       frameguard: false,
       hsts: IS_PROD ? { maxAge: 15552000, includeSubDomains: true } : false,
     })
@@ -531,12 +616,12 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     next();
   });
 
-  // CORS allowlist
+  // CORS allowlist + strict Origin rejection on unauthorized cross-origin writes
   app.use(
     cors({
       origin(origin, callback) {
         if (!origin) return callback(null, true);
-        if (!IS_PROD) return callback(null, true);
+        if (!IS_PROD && !config.isTest) return callback(null, true);
         if (config.corsOrigins.includes(origin)) return callback(null, true);
         return callback(null, false);
       },
@@ -545,6 +630,22 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Cron-Secret', 'X-Request-Id'],
     })
   );
+  app.use(
+    '/api',
+    createOriginGuardMiddleware({
+      allowedOrigins: config.corsOrigins,
+      enforce: IS_PROD || config.isTest,
+    })
+  );
+
+  // Rate-limit all mutating admin endpoints consistently
+  app.use('/api/v1/admin', (req, res, next) => {
+    const method = req.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+      return next();
+    }
+    return rateLimit('admin-write', 120, 60_000)(req, res, next);
+  });
 
   // Response compression (skip SSE stream so events flush immediately)
   app.use(
@@ -596,15 +697,38 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
   // --- Health, Readiness & Cron Scheduling Endpoints ---
   app.get('/api/v1/health', (_req, res) => {
     const storage = checkDataDirWritable(config.dataDir);
+    const cmsHealth = getCmsStoreHealth(cmsEngine);
+    const amsHealth = getAmsStoreHealth(amsEngine);
+    const schedulerState = schedulerLock.readState();
+    const overallDegraded =
+      !storage.ok || cmsHealth.status === 'degraded' || amsHealth.status === 'degraded';
+
     res.json({
-      status: storage.ok ? 'ok' : 'degraded',
+      status: overallDegraded ? 'degraded' : 'ok',
       service: store.settings.brandNameEn,
       version: APP_VERSION,
       environment: config.nodeEnv,
       persistence: {
-        status: storage.ok ? 'ok' : 'degraded',
-        cmsStore: 'ready',
-        amsStore: 'ready',
+        status: overallDegraded ? 'degraded' : 'ok',
+        topology: 'single-host-json-locked',
+        cmsStore: cmsHealth.status,
+        amsStore: amsHealth.status,
+        cmsRevision: cmsHealth.revision,
+        amsRevision: amsHealth.revision,
+        writeFailureCount: cmsHealth.writeFailureCount + amsHealth.writeFailureCount,
+        cmsBackups: cmsHealth.backupCount,
+        amsBackups: amsHealth.backupCount,
+      },
+      security: {
+        cspEnabled: config.enableCsp,
+        proxyMode: config.proxyMode,
+        trustProxy: config.trustProxy,
+        rateLimitMode: rateLimitStore.mode,
+      },
+      scheduler: {
+        lastRunAt: schedulerState.lastRunAt,
+        lastSuccessAt: schedulerState.lastSuccessAt,
+        consecutiveFailures: schedulerState.consecutiveFailures,
       },
       firebaseConfigured: config.firebaseConfigPresent,
       publishedArticles: store.articles.filter((a) => a.status === 'published').length,
@@ -617,25 +741,33 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
 
   app.get('/api/v1/ready', (_req, res) => {
     const storage = checkDataDirWritable(config.dataDir);
+    const cmsHealth = getCmsStoreHealth(cmsEngine);
+    const amsHealth = getAmsStoreHealth(amsEngine);
     const distBuilt = !IS_PROD || fs.existsSync(path.resolve(process.cwd(), 'dist', 'index.html'));
-    const ready = storage.ok && distBuilt;
+    const ready =
+      storage.ok && distBuilt && cmsHealth.status !== 'degraded' && amsHealth.status !== 'degraded';
     res.status(ready ? 200 : 503).json({
       ready,
       checks: {
         storage: storage.ok,
+        cmsStore: cmsHealth.status,
+        amsStore: amsHealth.status,
         frontendBundle: distBuilt,
       },
       timestamp: new Date().toISOString(),
     });
   });
 
-  app.post('/api/v1/cron/publish-scheduled', rateLimit(30, 60_000), (req, res) => {
+  app.post('/api/v1/cron/publish-scheduled', rateLimit('cron', 30, 60_000), (req, res) => {
     const cronHeader = typeof req.headers['x-cron-secret'] === 'string' ? req.headers['x-cron-secret'].trim() : '';
     const cronAuthorized = Boolean(
       config.cronSecret && cronHeader && verifyTimingSafeSecret(cronHeader, config.cronSecret)
     );
-    const adminSession = getSessionFromHeader(req);
-    const adminAuthorized = Boolean(adminSession && adminSession.permissions.includes('articles.publish'));
+    const auth = authenticateAdminRequest(req);
+    if (!cronAuthorized && auth.csrfError) {
+      return res.status(403).json({ error: auth.csrfError });
+    }
+    const adminAuthorized = Boolean(auth.session && auth.session.permissions.includes('articles.publish'));
 
     if (!cronAuthorized && !adminAuthorized) {
       return res.status(401).json({
@@ -643,9 +775,9 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
       });
     }
 
-    const result = processScheduledArticles();
-    res.json({
-      ok: true,
+    const result = processScheduledArticles('cron');
+    res.status(result.error ? 500 : 200).json({
+      ok: !result.error,
       ...result,
       timestamp: new Date().toISOString(),
     });
@@ -887,7 +1019,7 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     res.json({ data: gallery });
   });
 
-  app.get('/api/v1/search', rateLimit(80, 60_000), (req, res) => {
+  app.get('/api/v1/search', rateLimit('search', 80, 60_000), (req, res) => {
     const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
     const categorySlug = typeof req.query.category === 'string' ? req.query.category : 'all';
     const language = (typeof req.query.lang === 'string' ? req.query.lang : 'all') as 'all' | 'en' | 'hi';
@@ -930,7 +1062,7 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     res.json({ data: list });
   });
 
-  app.post('/api/v1/comments', rateLimit(20, 60_000), (req, res) => {
+  app.post('/api/v1/comments', rateLimit('comments', 20, 60_000), (req, res) => {
     const { articleId, userName, content, userId } = req.body || {};
     if (typeof articleId !== 'string' || typeof content !== 'string') {
       return res.status(400).json({ error: 'articleId and content are required.' });
@@ -971,7 +1103,7 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     });
   });
 
-  app.post('/api/v1/comments/:id/react', rateLimit(40, 60_000), (req, res) => {
+  app.post('/api/v1/comments/:id/react', rateLimit('comment-react', 40, 60_000), (req, res) => {
     const comment = store.comments.find((c) => c.id === req.params.id);
     if (!comment) return res.status(404).json({ error: 'Comment not found' });
     const action = req.body?.action;
@@ -987,7 +1119,7 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     res.json({ data: comment });
   });
 
-  app.post('/api/v1/comments/:id/reply', rateLimit(20, 60_000), (req, res) => {
+  app.post('/api/v1/comments/:id/reply', rateLimit('comment-reply', 20, 60_000), (req, res) => {
     const comment = store.comments.find((c) => c.id === req.params.id);
     if (!comment) return res.status(404).json({ error: 'Comment not found' });
     const { userName, content, userId } = req.body || {};
@@ -1032,7 +1164,7 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     });
   });
 
-  app.post('/api/v1/auth/claim-admin', rateLimit(10, 60_000), (req, res) => {
+  app.post('/api/v1/auth/claim-admin', rateLimit('auth-claim', 10, 60_000), (req, res) => {
     if (IS_PROD) {
       return res.status(403).json({
         error: 'Unauthenticated first-run admin claim is disabled in production. Configure ADMIN_PASSCODE in your hosting environment.',
@@ -1049,7 +1181,7 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     const adminEmail =
       typeof email === 'string' && email.includes('@')
         ? email.trim().toLowerCase().slice(0, 120)
-        : 'akinfotekind@gmail.com';
+        : 'editorial@livenow24x7.com';
     const hashed = hashPasscode(passcode.trim());
     store.claimedAdminHash = { ...hashed, claimedBy: adminEmail };
 
@@ -1097,14 +1229,14 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     });
   });
 
-  app.post('/api/v1/auth/login', rateLimit(15, 60_000), (req, res) => {
+  app.post('/api/v1/auth/login', rateLimit('auth-login', 15, 60_000), (req, res) => {
     const { passcode, email } = req.body || {};
     if (typeof passcode !== 'string' || !passcode.trim()) {
       return res.status(400).json({ error: 'Editorial passcode is required.' });
     }
     const cleanPasscode = passcode.trim();
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const throttleKey = `${req.ip || 'local'}:${normalizedEmail || 'default'}`;
+    const throttleKey = `${getClientIp(req)}:${normalizedEmail || 'default'}`;
     if (isLoginLocked(throttleKey)) {
       return res.status(429).json({
         error: 'Too many failed login attempts. Please wait 15 minutes before trying again.',
@@ -1200,13 +1332,72 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
   });
 
   app.post('/api/v1/auth/logout', (req, res) => {
-    const session = getSessionFromHeader(req);
-    if (session) {
-      activeSessions.delete(session.token);
+    const extracted = cmsSessionManager.extractToken(req);
+    if (extracted) {
+      cmsSessionManager.revokeRawToken(extracted.token);
+      syncCmsSessionsToStore();
       persistCms();
     }
-    setCmsSessionCookie(req, res, '', 0, IS_PROD);
+    cmsSessionManager.clearCookie(req, res, cmsCookieOptions);
     res.json({ ok: true });
+  });
+
+  app.post('/api/v1/admin/sessions/revoke-all', requirePermission('users.manage'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
+    const revokedCms = cmsSessionManager.revokeAllGlobal();
+    syncCmsSessionsToStore();
+    const revokedAdv = amsController.revokeAllAdvertiserSessions();
+    recordAudit(
+      session.email,
+      'SESSIONS_REVOKED_GLOBAL',
+      'auth',
+      'global',
+      `Invalidated all sessions globally (cms=${revokedCms}, advertiser=${revokedAdv})`
+    );
+    cmsSessionManager.clearCookie(req, res, cmsCookieOptions);
+    res.json({
+      ok: true,
+      revokedCms,
+      revokedAdv,
+      epoch: cmsSessionManager.getEpoch(),
+    });
+  });
+
+  app.get('/api/v1/admin/backups', requirePermission('settings.manage'), (_req, res) => {
+    const cmsBackups = cmsEngine.listBackups().map((fp) => verifyCmsBackup(fp, config.dataDir, cmsEngine));
+    const amsBackups = amsEngine.listBackups().map((fp) => verifyAmsBackup(fp, config.dataDir, amsEngine));
+    res.json({
+      cms: {
+        health: getCmsStoreHealth(cmsEngine),
+        backups: cmsBackups,
+      },
+      ams: {
+        health: getAmsStoreHealth(amsEngine),
+        backups: amsBackups,
+      },
+    });
+  });
+
+  app.post('/api/v1/admin/backups', requirePermission('settings.manage'), (req, res) => {
+    const session = (req as AuthedRequest).adminSession!;
+    const label = typeof req.body?.label === 'string' ? req.body.label : 'manual';
+    syncCmsSessionsToStore();
+    const cmsPath = createCmsBackupSnapshot(store, config.dataDir, cmsEngine, label);
+    const amsPath = createAmsBackupSnapshot(amsState, config.dataDir, amsEngine, label);
+    const cmsCheck = verifyCmsBackup(cmsPath, config.dataDir, cmsEngine);
+    const amsCheck = verifyAmsBackup(amsPath, config.dataDir, amsEngine);
+    recordAudit(
+      session.email,
+      'BACKUP_CREATED',
+      'system',
+      'backups',
+      `Created verified snapshots: ${path.basename(cmsPath)}, ${path.basename(amsPath)}`
+    );
+    res.status(201).json({
+      ok: cmsCheck.valid && amsCheck.valid,
+      cms: cmsCheck,
+      ams: amsCheck,
+    });
   });
 
   // --- Protected CMS Admin APIs (Per-User Permission Enforced) ---
@@ -2080,14 +2271,22 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
   });
 
   // --- Complete Advertisement Management System (AMS) Routes ---
-  registerAmsRoutes(app, {
+  const amsController = registerAmsRoutes(app, {
     state: amsState,
-    getAdminSession: (req) => getSessionFromHeader(req),
+    getAdminSession: (req) => authenticateAdminRequest(req).session,
+    getAdminCsrfError: (req) => authenticateAdminRequest(req).csrfError,
     recordAudit,
     broadcastEvent,
     persist: persistAms,
+    enqueuePersist: () => enqueueAmsSave(amsState, amsEngine),
     sessionSecret: SESSION_SECRET,
     validCategorySlugs: () => new Set(store.categories.map((c) => c.slug)),
+    rateLimitStore,
+    trustProxy: config.trustProxy,
+    proxyMode: config.proxyMode,
+    cookieSameSite: config.cookieSameSite,
+    allowedOrigins: config.corsOrigins,
+    isProd: IS_PROD,
   });
 
   // Media Library CRUD
@@ -2394,6 +2593,12 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
       clearInterval(schedulerInterval);
       schedulerInterval = null;
     }
+    if (sessionPruneInterval) {
+      clearInterval(sessionPruneInterval);
+      sessionPruneInterval = null;
+    }
+    rateLimitStore.cleanup();
+    amsController.cleanup();
     for (const timer of sseTimers) {
       clearInterval(timer);
     }
@@ -2413,7 +2618,12 @@ export async function createPortalApp(options: CreatePortalAppOptions = {}): Pro
     config,
     store,
     amsState,
+    cmsEngine,
+    amsEngine,
+    schedulerLock,
+    rateLimitStore,
     processScheduledArticles,
+    flushPersistence,
     cleanup,
   };
 }
@@ -2427,7 +2637,7 @@ export async function startServer(): Promise<http.Server | null> {
   serverBooted = true;
 
   const instance = await createPortalApp();
-  const { app, config, cleanup } = instance;
+  const { app, config, cleanup, flushPersistence } = instance;
 
   const server = app.listen(config.port, config.host, () => {
     console.log(
@@ -2447,13 +2657,20 @@ export async function startServer(): Promise<http.Server | null> {
     }, 10_000);
     forceTimer.unref();
 
+    server.closeIdleConnections?.();
     server.close((err) => {
-      clearTimeout(forceTimer);
-      if (err) {
-        console.error('Error closing HTTP server:', err.message);
-        process.exit(1);
-      }
-      process.exit(0);
+      void flushPersistence()
+        .catch((flushErr) => {
+          console.error('Error flushing stores during shutdown:', flushErr instanceof Error ? flushErr.message : flushErr);
+        })
+        .finally(() => {
+          clearTimeout(forceTimer);
+          if (err) {
+            console.error('Error closing HTTP server:', err.message);
+            process.exit(1);
+          }
+          process.exit(0);
+        });
     });
   };
 

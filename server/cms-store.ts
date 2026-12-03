@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -29,6 +28,13 @@ import type {
   SiteSettings,
   VideoItem,
 } from '../src/types/news.ts';
+import {
+  JsonStoreEngine,
+  resolvePathInsideDir,
+  type BackupVerificationResult,
+  type StoreHealthStatus,
+} from './json-store-engine.ts';
+import type { HashedSessionRecord } from './session-security.ts';
 
 export interface StoredHash {
   salt: string;
@@ -40,15 +46,11 @@ export interface CmsUserRecord extends CmsUserAccess {
   passcodeHash?: { salt: string; derivedHex: string };
 }
 
-export interface PersistedSessionRecord {
-  token: string;
-  userId: string;
-  email: string;
-  expiresAt: number;
-}
+export type PersistedSessionRecord = HashedSessionRecord;
 
 export interface CmsStoreState {
   version: number;
+  sessionEpoch: number;
   initializedAt: string;
   updatedAt: string;
   articles: Article[];
@@ -64,13 +66,14 @@ export interface CmsStoreState {
   settings: SiteSettings;
   cmsUsers: CmsUserRecord[];
   claimedAdminHash: StoredHash | null;
-  sessions: PersistedSessionRecord[];
+  sessions: HashedSessionRecord[];
   searchQueries: Array<[string, number]>;
   pageViews: number;
 }
 
 export interface RuntimeCmsStore {
   version: number;
+  sessionEpoch: number;
   initializedAt: string;
   updatedAt: string;
   articles: Article[];
@@ -86,28 +89,63 @@ export interface RuntimeCmsStore {
   settings: SiteSettings;
   cmsUsers: CmsUserRecord[];
   claimedAdminHash: StoredHash | null;
-  sessions: Map<string, { userId: string; email: string; expiresAt: number }>;
+  sessions: HashedSessionRecord[];
   searchQueries: Map<string, number>;
   pageViews: number;
 }
 
+export interface LoadedCmsStoreResult {
+  store: RuntimeCmsStore;
+  engine: JsonStoreEngine<CmsStoreState>;
+  loadedFromDisk: boolean;
+  recoveredFromBackup: string | null;
+  discardedLegacySessions: number;
+  migratedBrand: boolean;
+}
+
 const CMS_FILENAME = 'cms-store.json';
+const CMS_SCHEMA_VERSION = 2;
 const MAX_ACTIVE_SESSIONS = 500;
 const MAX_ACTIVITY_LOGS = 200;
 
 export function resolveSafeStorePath(dataDir: string, filename: string): string {
-  const absDir = path.resolve(dataDir);
-  const resolved = path.resolve(absDir, filename);
-  if (!resolved.startsWith(absDir + path.sep)) {
-    throw new Error('Invalid storage path outside DATA_DIR.');
-  }
-  return resolved;
+  return resolvePathInsideDir(dataDir, filename);
+}
+
+export function validateCmsStorePayload(raw: unknown): raw is CmsStoreState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const rec = raw as Record<string, unknown>;
+  // Must contain recognizable CMS fields (reject arbitrary JSON or truncated objects)
+  if (!Array.isArray(rec.articles)) return false;
+  if (!Array.isArray(rec.categories)) return false;
+  if (!Array.isArray(rec.cmsUsers)) return false;
+  if (!rec.settings || typeof rec.settings !== 'object' || Array.isArray(rec.settings)) return false;
+  if (rec.breakingNews !== undefined && !Array.isArray(rec.breakingNews)) return false;
+  if (rec.liveEvents !== undefined && !Array.isArray(rec.liveEvents)) return false;
+  if (rec.comments !== undefined && !Array.isArray(rec.comments)) return false;
+  if (rec.sessions !== undefined && !Array.isArray(rec.sessions)) return false;
+  return true;
+}
+
+export function createCmsStoreEngine(
+  dataDir: string,
+  options: { maxBackups?: number } = {}
+): JsonStoreEngine<CmsStoreState> {
+  return new JsonStoreEngine<CmsStoreState>({
+    storeName: 'cms',
+    filename: CMS_FILENAME,
+    dataDir,
+    schemaVersion: CMS_SCHEMA_VERSION,
+    maxBackups: options.maxBackups ?? 10,
+    validateData: validateCmsStorePayload,
+  });
 }
 
 export function createSeedCmsStore(): RuntimeCmsStore {
   const now = new Date().toISOString();
   return {
     version: 1,
+    sessionEpoch: 1,
     initializedAt: now,
     updatedAt: now,
     articles: structuredClone(DEFAULT_ARTICLES),
@@ -123,7 +161,7 @@ export function createSeedCmsStore(): RuntimeCmsStore {
     settings: structuredClone(DEFAULT_SITE_SETTINGS),
     cmsUsers: structuredClone(DEFAULT_CMS_USERS) as CmsUserRecord[],
     claimedAdminHash: null,
-    sessions: new Map(),
+    sessions: [],
     searchQueries: new Map<string, number>([
       ['Parliament Bill', 184],
       ['Railway Recruitment', 246],
@@ -137,24 +175,21 @@ export function createSeedCmsStore(): RuntimeCmsStore {
 
 export function serializeCmsStore(store: RuntimeCmsStore): CmsStoreState {
   const nowMs = Date.now();
-  const validSessions: PersistedSessionRecord[] = [];
-  for (const [token, sess] of store.sessions.entries()) {
-    if (sess.expiresAt > nowMs) {
-      validSessions.push({
-        token,
-        userId: sess.userId,
-        email: sess.email,
-        expiresAt: sess.expiresAt,
-      });
-    }
-  }
-  // Keep only the newest bounded set of sessions
-  const boundedSessions = validSessions
-    .sort((a, b) => b.expiresAt - a.expiresAt)
+  // Never persist raw tokens; only persist valid hashed session records
+  const boundedSessions = store.sessions
+    .filter(
+      (s) =>
+        s &&
+        typeof s.tokenHash === 'string' &&
+        /^[a-f0-9]{64}$/.test(s.tokenHash) &&
+        s.expiresAt > nowMs
+    )
+    .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
     .slice(0, MAX_ACTIVE_SESSIONS);
 
   return {
     version: store.version || 1,
+    sessionEpoch: store.sessionEpoch || 1,
     initializedAt: store.initializedAt,
     updatedAt: new Date().toISOString(),
     articles: store.articles,
@@ -181,11 +216,17 @@ export function hasPersistedAdminCredentials(dataDir: string): boolean {
     const filePath = resolveSafeStorePath(dataDir, CMS_FILENAME);
     if (!fs.existsSync(filePath)) return false;
     const raw = fs.readFileSync(filePath, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<CmsStoreState>;
-    if (parsed.claimedAdminHash) return true;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const body = (
+      parsed && typeof parsed === 'object' && 'data' in parsed && parsed.data && typeof parsed.data === 'object'
+        ? parsed.data
+        : parsed
+    ) as Partial<CmsStoreState>;
+
+    if (body.claimedAdminHash) return true;
     if (
-      Array.isArray(parsed.cmsUsers) &&
-      parsed.cmsUsers.some((u) => u && u.status === 'active' && Boolean(u.passcodeHash))
+      Array.isArray(body.cmsUsers) &&
+      body.cmsUsers.some((u) => u && u.status === 'active' && Boolean(u.passcodeHash))
     ) {
       return true;
     }
@@ -195,36 +236,49 @@ export function hasPersistedAdminCredentials(dataDir: string): boolean {
   }
 }
 
-/**
- * Loads persisted CMS state from disk.
- * Never overwrites existing persisted collections with seedData.ts.
- * Only seeds initial data when cms-store.json does not yet exist.
- */
-export function loadCmsStoreFromDisk(dataDir: string): {
-  store: RuntimeCmsStore;
-  loadedFromDisk: boolean;
-} {
-  const filePath = resolveSafeStorePath(dataDir, CMS_FILENAME);
-  if (!fs.existsSync(filePath)) {
-    const seeded = createSeedCmsStore();
-    saveCmsStoreToDisk(seeded, dataDir);
-    return { store: seeded, loadedFromDisk: false };
-  }
-
-  const raw = fs.readFileSync(filePath, 'utf8');
-  const parsed = JSON.parse(raw) as Partial<CmsStoreState>;
+function hydrateCmsState(
+  parsed: Partial<CmsStoreState>,
+  revision: number
+): { store: RuntimeCmsStore; discardedLegacySessions: number; migratedBrand: boolean } {
   const defaults = createSeedCmsStore();
   const nowMs = Date.now();
+  const sessionEpoch =
+    typeof parsed.sessionEpoch === 'number' && Number.isInteger(parsed.sessionEpoch) && parsed.sessionEpoch >= 1
+      ? parsed.sessionEpoch
+      : 1;
 
-  const sessions = new Map<string, { userId: string; email: string; expiresAt: number }>();
+  // Strictly reject any legacy raw-token sessions during migration; keep only valid hashed sessions
+  const hashedSessions: HashedSessionRecord[] = [];
+  let discardedLegacySessions = 0;
   if (Array.isArray(parsed.sessions)) {
-    for (const s of parsed.sessions) {
-      if (s && typeof s.token === 'string' && typeof s.userId === 'string' && s.expiresAt > nowMs) {
-        sessions.set(s.token, {
-          userId: s.userId,
-          email: s.email,
-          expiresAt: s.expiresAt,
-        });
+    for (const rawItem of parsed.sessions as unknown[]) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const rec = rawItem as Record<string, unknown>;
+      if (typeof rec.token === 'string' && typeof rec.tokenHash !== 'string') {
+        discardedLegacySessions += 1;
+        continue;
+      }
+      if (
+        typeof rec.tokenHash === 'string' &&
+        /^[a-f0-9]{64}$/.test(rec.tokenHash) &&
+        typeof rec.subjectId === 'string' &&
+        typeof rec.email === 'string' &&
+        typeof rec.expiresAt === 'number' &&
+        rec.expiresAt > nowMs
+      ) {
+        const recordEpoch = typeof rec.epoch === 'number' ? rec.epoch : sessionEpoch;
+        if (recordEpoch >= sessionEpoch) {
+          hashedSessions.push({
+            sessionId: typeof rec.sessionId === 'string' ? rec.sessionId : rec.tokenHash.slice(0, 16),
+            tokenHash: rec.tokenHash,
+            subjectId: rec.subjectId,
+            email: rec.email,
+            createdAt: typeof rec.createdAt === 'number' ? rec.createdAt : nowMs,
+            expiresAt: rec.expiresAt,
+            lastSeenAt: typeof rec.lastSeenAt === 'number' ? rec.lastSeenAt : nowMs,
+            epoch: recordEpoch,
+          });
+        }
       }
     }
   }
@@ -290,7 +344,8 @@ export function loadCmsStoreFromDisk(dataDir: string): {
   }
 
   const hydrated: RuntimeCmsStore = {
-    version: typeof parsed.version === 'number' ? parsed.version : 1,
+    version: Math.max(revision, typeof parsed.version === 'number' ? parsed.version : 1),
+    sessionEpoch,
     initializedAt: typeof parsed.initializedAt === 'string' ? parsed.initializedAt : defaults.initializedAt,
     updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : defaults.updatedAt,
     articles: Array.isArray(parsed.articles) ? parsed.articles : defaults.articles,
@@ -306,57 +361,108 @@ export function loadCmsStoreFromDisk(dataDir: string): {
     settings: mergedSettings,
     cmsUsers: Array.isArray(parsed.cmsUsers) ? parsed.cmsUsers : defaults.cmsUsers,
     claimedAdminHash: parsed.claimedAdminHash ?? null,
-    sessions,
+    sessions: hashedSessions,
     searchQueries,
     pageViews: typeof parsed.pageViews === 'number' ? parsed.pageViews : defaults.pageViews,
   };
 
-  if (migratedBrand) {
-    saveCmsStoreToDisk(hydrated, dataDir);
-  }
-
-  return { store: hydrated, loadedFromDisk: true };
+  return { store: hydrated, discardedLegacySessions, migratedBrand };
 }
 
 /**
- * Atomically writes CMS state to disk using a unique temp file + rename.
- * Propagates filesystem errors instead of silently swallowing them.
+ * Loads persisted CMS state from disk using the durable JsonStoreEngine.
+ * - Never silently resets existing production data when JSON parsing or checksum fails.
+ * - Quarantines corrupted files and recovers from verified backups, or throws CorruptedStoreError.
+ * - Creates a pre-migration recovery backup before upgrading legacy brand or session formats.
  */
-export function saveCmsStoreToDisk(store: RuntimeCmsStore, dataDir: string): void {
-  const absDir = path.resolve(dataDir);
-  fs.mkdirSync(absDir, { recursive: true, mode: 0o750 });
-  const targetPath = resolveSafeStorePath(absDir, CMS_FILENAME);
-  const nonce = crypto.randomBytes(6).toString('hex');
-  const tmpPath = resolveSafeStorePath(absDir, `${CMS_FILENAME}.${process.pid}.${Date.now()}.${nonce}.tmp`);
+export function loadCmsStoreFromDisk(
+  dataDir: string,
+  options: { maxBackups?: number } = {}
+): LoadedCmsStoreResult {
+  const engine = createCmsStoreEngine(dataDir, options);
+  const loaded = engine.loadOrInitialize(() => serializeCmsStore(createSeedCmsStore()));
+  const { store, discardedLegacySessions, migratedBrand } = hydrateCmsState(loaded.data, loaded.revision);
 
-  const payload = JSON.stringify(serializeCmsStore(store), null, 2);
-  try {
-    fs.writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmpPath, targetPath);
+  if (migratedBrand || discardedLegacySessions > 0) {
+    engine.quarantineCurrentFile(discardedLegacySessions > 0 ? 'pre-session-migration' : 'pre-brand-migration');
+    const nextRev = engine.saveSync(serializeCmsStore(store), { forceBackup: true });
+    store.version = nextRev;
     store.updatedAt = new Date().toISOString();
-  } catch (err) {
-    try {
-      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-    } catch {
-      // ignore cleanup error
-    }
-    throw err;
   }
+
+  return {
+    store,
+    engine,
+    loadedFromDisk: loaded.loadedFromDisk,
+    recoveredFromBackup: loaded.recoveredFromBackup,
+    discardedLegacySessions,
+    migratedBrand,
+  };
 }
 
-export function createCmsBackupSnapshot(store: RuntimeCmsStore, dataDir: string): string {
-  const backupsDir = path.resolve(dataDir, 'backups');
-  if (!backupsDir.startsWith(path.resolve(dataDir) + path.sep)) {
-    throw new Error('Invalid backup directory.');
-  }
-  fs.mkdirSync(backupsDir, { recursive: true, mode: 0o750 });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupPath = resolveSafeStorePath(backupsDir, `cms-backup-${stamp}.json`);
-  fs.writeFileSync(backupPath, JSON.stringify(serializeCmsStore(store), null, 2), {
-    encoding: 'utf8',
-    mode: 0o600,
+/**
+ * Atomically and safely writes CMS state to disk under an OS-level lock with version increment.
+ */
+export function saveCmsStoreToDisk(
+  store: RuntimeCmsStore,
+  dataDir: string,
+  engine?: JsonStoreEngine<CmsStoreState>,
+  options: { expectedRevision?: number; forceBackup?: boolean } = {}
+): number {
+  const targetEngine = engine || createCmsStoreEngine(dataDir);
+  const nextRevision = targetEngine.saveSync(serializeCmsStore(store), options);
+  store.version = nextRevision;
+  store.updatedAt = new Date().toISOString();
+  return nextRevision;
+}
+
+/**
+ * Enqueues a serialized asynchronous write onto the CMS store write queue.
+ */
+export function enqueueCmsSave(
+  store: RuntimeCmsStore,
+  engine: JsonStoreEngine<CmsStoreState>,
+  options: { expectedRevision?: number; forceBackup?: boolean } = {}
+): Promise<number> {
+  return engine.enqueueWrite(() => serializeCmsStore(store), options).then((nextRevision) => {
+    store.version = nextRevision;
+    store.updatedAt = new Date().toISOString();
+    return nextRevision;
   });
-  return backupPath;
+}
+
+export function createCmsBackupSnapshot(
+  store: RuntimeCmsStore,
+  dataDir: string,
+  engine?: JsonStoreEngine<CmsStoreState>,
+  label?: string
+): string {
+  const targetEngine = engine || createCmsStoreEngine(dataDir);
+  return targetEngine.createBackupSnapshot(serializeCmsStore(store), label);
+}
+
+export function verifyCmsBackup(
+  backupPath: string,
+  dataDir: string,
+  engine?: JsonStoreEngine<CmsStoreState>
+): BackupVerificationResult {
+  const targetEngine = engine || createCmsStoreEngine(dataDir);
+  return targetEngine.verifyBackupFile(backupPath);
+}
+
+export function restoreCmsBackup(
+  backupPath: string,
+  targetStore: RuntimeCmsStore,
+  engine: JsonStoreEngine<CmsStoreState>
+): { revision: number; preRestoreBackup: string | null } {
+  const restored = engine.restoreFromBackup(backupPath);
+  const { store: hydrated } = hydrateCmsState(restored.data, restored.revision);
+  Object.assign(targetStore, hydrated);
+  return { revision: restored.revision, preRestoreBackup: restored.preRestoreBackup };
+}
+
+export function getCmsStoreHealth(engine: JsonStoreEngine<CmsStoreState>): StoreHealthStatus {
+  return engine.getHealth();
 }
 
 export function checkDataDirWritable(dataDir: string): { ok: boolean; error?: string } {

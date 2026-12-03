@@ -35,7 +35,7 @@ async function startTestAmsServer() {
         return {
           userId: 'usr-admin-1',
           name: 'Chief Editor',
-          email: 'admin@samacharsetu.in',
+          email: 'admin@livenow24x7.com',
           accessLevel: 'super_admin',
           permissions: perms,
         };
@@ -44,7 +44,7 @@ async function startTestAmsServer() {
         return {
           userId: 'usr-viewer-1',
           name: 'Ad Analyst',
-          email: 'analyst@samacharsetu.in',
+          email: 'analyst@livenow24x7.com',
           accessLevel: 'custom',
           permissions: ['ads.view', 'ads.analytics'],
         };
@@ -265,6 +265,7 @@ test('AMS API enforces advertiser security boundaries, approval gates, RBAC, and
     assert.equal(dash.summary.totals.ctr, 100);
     assert.equal(dash.summary.totals.estimatedRevenueInr, 25);
   } finally {
+    server.closeIdleConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

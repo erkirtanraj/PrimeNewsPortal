@@ -6,21 +6,24 @@ import path from 'node:path';
 const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
 const blueprintPath = path.resolve(process.cwd(), 'firebase-blueprint.json');
 
-test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants', () => {
+test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants without hardcoded admin emails', () => {
   assert.equal(fs.existsSync(rulesPath), true, 'firestore.rules must exist');
   const rules = fs.readFileSync(rulesPath, 'utf8');
 
   // 1. Default deny safety net
   assert.match(rules, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;\s*\}/);
 
-  // 2. Email verification required for bootstrapped admin (prevents Email Spoofing attack)
+  // 2. Explicit trusted admin provisioning (NO hardcoded personal email bootstrap)
   assert.match(rules, /request\.auth\.token\.email_verified == true/);
-  assert.match(rules, /akinfotekind@gmail\.com/);
+  assert.doesNotMatch(rules, /akinfotekind@gmail\.com/, 'Hardcoded personal administrator email must not appear in firestore.rules');
+  assert.doesNotMatch(rules, /isBootstrappedAdmin/, 'Hardcoded bootstrap admin helper must be removed');
+  assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/admins\/\$\(request\.auth\.uid\)\)/);
+  assert.match(rules, /function isValidAdminAccount\(data, adminId\)/);
 
   // 3. Path variable hardening
   assert.match(rules, /function isValidId\(id\)/);
 
-  // 4. Drafts isolated from public reads
+  // 4. Drafts and held content isolated from public reads
   assert.match(rules, /existing\(\)\.status == 'published' \|\| isAdmin\(\)/);
 
   // 5. PII isolation for users & private subcollection (no blanket isSignedIn read)
@@ -51,7 +54,7 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   // 11. Inactive categories, inactive videos, inactive breaking news, and on-hold live updates hidden from public reads
   assert.match(rules, /match \/categories\/\{categoryId\}[\s\S]*existing\(\)\.active == true\) \|\| isAdmin\(\)/);
   assert.match(rules, /match \/videos\/\{videoId\}[\s\S]*existing\(\)\.active == true\) \|\| isAdmin\(\)/);
-  assert.match(rules, /match \/breaking_news\/\{itemId\}[\s\S]*existing\(\)\.active == true \|\| isAdmin\(\)/);
+  assert.match(rules, /match \/breaking_news\/\{itemId\}[\s\S]*existing\(\)\.active == true\) \|\| isAdmin\(\)/);
   assert.match(rules, /match \/updates\/\{updateId\}[\s\S]*existing\(\)\.onHold == false\) \|\| isAdmin\(\)/);
 
   // 12. Extended author metadata allowed in Article validation
@@ -64,6 +67,7 @@ test('every collection in firebase-blueprint.json has a corresponding match bloc
   const rules = fs.readFileSync(rulesPath, 'utf8');
 
   const topCollections = [
+    'admins',
     'articles',
     'categories',
     'breaking_news',
@@ -92,7 +96,7 @@ test('every collection in firebase-blueprint.json has a corresponding match bloc
       `Missing match block for collection /${col}`
     );
   }
-  assert.ok(Object.keys(blueprint.firestore).length >= 22);
+  assert.ok(Object.keys(blueprint.firestore).length >= 23);
+  assert.ok(blueprint.entities.AdminAccount, 'AdminAccount entity must exist in firebase-blueprint.json');
+  assert.ok(blueprint.firestore['/admins/{adminId}'], '/admins/{adminId} path must exist in firebase-blueprint.json');
 });
-
-

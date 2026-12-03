@@ -464,6 +464,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "email", "accessLevel", "status", "createdAt", "updatedAt"]
+    },
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "Explicitly provisioned trusted administrator account keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["super_admin", "admin"] },
+        "active": { "type": "boolean" },
+        "provisionedAt": { "type": "string", "format": "date-time" },
+        "provisionedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["uid", "email", "role", "active", "provisionedAt"]
     }
   },
   "firestore": {
@@ -554,6 +569,10 @@
     "/staff_access/{staffId}": {
       "schema": { "$ref": "#/entities/StaffAccess" },
       "description": "Per-user editorial access control profiles with granular permissions and category desk scope (admin-only writes, no self-escalation)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminAccount" },
+      "description": "Explicitly provisioned administrator accounts keyed by Firebase UID; removes hardcoded email bootstrap assumptions."
     }
   }
 }

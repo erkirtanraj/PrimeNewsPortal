@@ -1467,9 +1467,9 @@ export const DEFAULT_REDIRECTS: RedirectRule[] = [
 ];
 
 export const DEFAULT_ACTIVITY_LOGS: ActivityLog[] = [
-  { id: 'log-1', actorEmail: 'akinfotekind@gmail.com', action: 'ARTICLE_PUBLISHED', entityType: 'article', entityId: 'art-parliament-digital-2026', summary: 'Published lead story: Parliament Clears National Digital Infrastructure Bill', createdAt: '2026-11-28T06:40:00.000Z' },
-  { id: 'log-2', actorEmail: 'akinfotekind@gmail.com', action: 'LIVE_UPDATE_ADDED', entityType: 'live_event', entityId: 'live-parliament-winter-2026', summary: 'Added key live update on Phase 1 route tenders', createdAt: '2026-11-28T07:15:00.000Z' },
-  { id: 'log-3', actorEmail: 'akinfotekind@gmail.com', action: 'BREAKING_UPDATED', entityType: 'breaking_news', entityId: 'brk-1', summary: 'Pinned Priority-1 breaking ticker for Winter Session bill passage', createdAt: '2026-11-28T06:45:00.000Z' },
+  { id: 'log-1', actorEmail: 'editorial@livenow24x7.com', action: 'ARTICLE_PUBLISHED', entityType: 'article', entityId: 'art-parliament-digital-2026', summary: 'Published lead story: Parliament Clears National Digital Infrastructure Bill', createdAt: '2026-11-28T06:40:00.000Z' },
+  { id: 'log-2', actorEmail: 'editorial@livenow24x7.com', action: 'LIVE_UPDATE_ADDED', entityType: 'live_event', entityId: 'live-parliament-winter-2026', summary: 'Added key live update on Phase 1 route tenders', createdAt: '2026-11-28T07:15:00.000Z' },
+  { id: 'log-3', actorEmail: 'editorial@livenow24x7.com', action: 'BREAKING_UPDATED', entityType: 'breaking_news', entityId: 'brk-1', summary: 'Pinned Priority-1 breaking ticker for Winter Session bill passage', createdAt: '2026-11-28T06:45:00.000Z' },
 ];
 
 export const DEFAULT_ROLES: EditorialRole[] = [
@@ -1483,7 +1483,7 @@ export const DEFAULT_CMS_USERS: CmsUserAccess[] = [
   {
     id: 'usr-super-admin',
     name: 'Chief Editorial Admin',
-    email: 'akinfotekind@gmail.com',
+    email: 'editorial@livenow24x7.com',
     deskTitle: 'Editor-in-Chief · New Delhi',
     accessLevel: 'super_admin',
     grantedPermissions: [],

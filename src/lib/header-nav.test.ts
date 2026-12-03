@@ -12,7 +12,7 @@ import {
 import { DEFAULT_CATEGORIES } from '../data/seedData';
 
 test('buildDefaultNavigationMenus builds populated header, top network, and trending menus', () => {
-  const menus = buildDefaultNavigationMenus('Samachar Setu', 'समाचार सेतु', DEFAULT_CATEGORIES);
+  const menus = buildDefaultNavigationMenus('Livenow24x7.com', 'Livenow24x7.com', DEFAULT_CATEGORIES);
   assert.ok(menus.headerMenu.length >= 6);
   assert.ok(menus.topNetworkMenu.length >= 8);
   assert.ok(menus.trendingTopicsMenu.length >= 8);
@@ -43,7 +43,7 @@ test('sanitizeNavigationMenus blocks unsafe URLs, enforces order, and strips inv
       { id: 'home', labelEn: 'Home', labelHi: 'होम', to: '/', enabled: true, order: 1 },
     ],
     topNetworkMenu: [
-      { id: 'ext', labelEn: 'Live Portal', labelHi: 'लाइव', to: 'https://samacharsetu.in/live', enabled: true, order: 1, openInNewTab: true },
+      { id: 'ext', labelEn: 'Live Portal', labelHi: 'लाइव', to: 'https://livenow24x7.com/live', enabled: true, order: 1, openInNewTab: true },
     ],
     trendingTopicsMenu: [
       { id: 't1', labelEn: 'Elections', labelHi: 'चुनाव', to: '/search?q=Elections', enabled: true, order: 1 },
@@ -93,7 +93,7 @@ test('resolvers hide disabled/on-hold items, respect custom order, and compute a
   assert.equal(isHeaderTabActive(resolvedHeader[0], '/category/bihar-news'), true);
   assert.equal(isHeaderTabActive(resolvedHeader[0], '/category/uttar-pradesh-news'), false);
 
-  const resolvedNetwork = resolveTopNetworkLinks('Samachar Setu', 'समाचार सेतु', [
+  const resolvedNetwork = resolveTopNetworkLinks('Livenow24x7.com', 'Livenow24x7.com', [
     { id: 'n2', labelEn: 'Second', labelHi: 'दूसरा', to: '/video', enabled: true, order: 2 },
     { id: 'n1', labelEn: 'First', labelHi: 'पहला', to: '/', enabled: true, order: 1, isBrand: true },
     { id: 'n3', labelEn: 'Held', labelHi: 'होल्ड', to: '/photos', enabled: false, order: 3 },

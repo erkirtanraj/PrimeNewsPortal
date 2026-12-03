@@ -37,7 +37,7 @@ const SAMPLE_ARTICLES: Article[] = [
     featuredImage: '/src/assets/images/hero.jpg',
     imageAlt: 'Parliament House',
     imageCaption: 'Kartavya Path at dusk',
-    imageCredit: 'Samachar Setu Bureau',
+    imageCredit: 'Livenow24x7.com Bureau',
     status: 'published',
     language: 'both',
     isBreaking: true,
@@ -107,7 +107,7 @@ test('sanitizeSafeUrl blocks javascript and data URIs while permitting relative 
   assert.equal(sanitizeSafeUrl('javascript:alert(1)'), '#');
   assert.equal(sanitizeSafeUrl('data:text/html,<script>alert(1)</script>'), '#');
   assert.equal(sanitizeSafeUrl('/news/india/report'), '/news/india/report');
-  assert.equal(sanitizeSafeUrl('https://samacharsetu.in/live'), 'https://samacharsetu.in/live');
+  assert.equal(sanitizeSafeUrl('https://livenow24x7.com/live'), 'https://livenow24x7.com/live');
 });
 
 test('getActiveBreakingNews hides expired and inactive alerts and sorts by priority', () => {
@@ -197,14 +197,14 @@ test('searchArticles excludes unpublished drafts and ranks headline matches', ()
 test('buildNewsArticleJsonLd and buildBreadcrumbJsonLd generate valid Schema.org structures', () => {
   const jsonLd = buildNewsArticleJsonLd(
     SAMPLE_ARTICLES[0],
-    { brandNameEn: 'Samachar Setu' },
-    'https://samacharsetu.in/',
+    { brandNameEn: 'Livenow24x7.com' },
+    'https://livenow24x7.com/',
     'en'
   );
   assert.equal(jsonLd['@type'], 'NewsArticle');
   assert.equal(
     jsonLd.mainEntityOfPage['@id'],
-    'https://samacharsetu.in/news/india-news/parliament-winter-session-digital-bill'
+    'https://livenow24x7.com/news/india-news/parliament-winter-session-digital-bill'
   );
   assert.equal(jsonLd.author.name, 'Ananya Deshmukh');
 
@@ -213,7 +213,7 @@ test('buildNewsArticleJsonLd and buildBreadcrumbJsonLd generate valid Schema.org
       { name: 'Home', path: '/' },
       { name: 'India News', path: '/category/india-news' },
     ],
-    'https://samacharsetu.in'
+    'https://livenow24x7.com'
   );
   assert.equal(crumbs.itemListElement.length, 2);
   assert.equal(crumbs.itemListElement[1].position, 2);
@@ -284,8 +284,8 @@ test('buildAuthorProfiles and findAuthorBySlug resolve contributor metadata and 
   assert.equal(resolved.author.name, 'Ananya Deshmukh');
   assert.equal(resolved.articles.length, 1);
 
-  const profileJsonLd = buildAuthorProfileJsonLd(resolved.author, 'https://samacharsetu.in/', 'en');
+  const profileJsonLd = buildAuthorProfileJsonLd(resolved.author, 'https://livenow24x7.com/', 'en');
   assert.equal(profileJsonLd['@type'], 'ProfilePage');
-  assert.equal(profileJsonLd.mainEntity.url, 'https://samacharsetu.in/author/ananya-deshmukh');
+  assert.equal(profileJsonLd.mainEntity.url, 'https://livenow24x7.com/author/ananya-deshmukh');
 });
 

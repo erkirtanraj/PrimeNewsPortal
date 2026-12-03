@@ -126,18 +126,22 @@ export function AdvertisePage() {
   };
 
   const authHeaders = useCallback((): Record<string, string> => {
-    if (!session?.token) return { 'Content-Type': 'application/json' };
-    return {
+    const base: Record<string, string> = {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${session.token}`,
+      'X-Requested-With': 'XMLHttpRequest',
     };
+    if (session?.token) {
+      base.Authorization = `Bearer ${session.token}`;
+    }
+    return base;
   }, [session]);
 
   const loadOverview = useCallback(async () => {
-    if (!session?.token) return;
+    if (!session) return;
     setLoadingOverview(true);
     try {
       const res = await fetch('/api/v1/advertisers/me/overview', {
+        credentials: 'same-origin',
         headers: authHeaders(),
       });
       if (res.status === 401) {
@@ -154,8 +158,21 @@ export function AdvertisePage() {
     }
   }, [session, authHeaders]);
 
+  // Attempt HttpOnly cookie session restoration on mount
   useEffect(() => {
-    if (session?.token) {
+    fetch('/api/v1/advertisers/me/overview', { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: AdvertiserOverviewPayload | null) => {
+        if (data?.advertiser) {
+          setSession((prev) => prev || { token: '', advertiser: data.advertiser });
+          setOverview(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (session) {
       loadOverview();
     }
   }, [session, loadOverview]);
@@ -167,7 +184,11 @@ export function AdvertisePage() {
     try {
       const res = await fetch('/api/v1/advertisers/register', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify(regForm),
       });
       const payload = await res.json().catch(() => ({}));
@@ -175,7 +196,7 @@ export function AdvertisePage() {
         setAuthError(payload.error || 'Could not register advertiser account.');
         return;
       }
-      setSession({ token: payload.token, advertiser: payload.advertiser });
+      setSession({ token: payload.token || '', advertiser: payload.advertiser });
       setActiveTab('submit');
       showToast(
         lang === 'hi'
@@ -196,7 +217,11 @@ export function AdvertisePage() {
     try {
       const res = await fetch('/api/v1/advertisers/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify(loginForm),
       });
       const payload = await res.json().catch(() => ({}));
@@ -204,7 +229,7 @@ export function AdvertisePage() {
         setAuthError(payload.error || 'Invalid advertiser email or password.');
         return;
       }
-      setSession({ token: payload.token, advertiser: payload.advertiser });
+      setSession({ token: payload.token || '', advertiser: payload.advertiser });
       setActiveTab('campaigns');
     } catch {
       setAuthError('Network error while signing in.');
@@ -216,6 +241,7 @@ export function AdvertisePage() {
   const handleLogout = async () => {
     await fetch('/api/v1/advertisers/logout', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: authHeaders(),
     }).catch(() => {});
     setSession(null);

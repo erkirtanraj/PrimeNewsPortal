@@ -14,7 +14,7 @@ test('AdSense Publisher ID and GAM Ad Unit Path validators enforce strict format
   assert.equal(isValidAdSensePublisherId('ca-pub-123'), false);
   assert.equal(isValidAdSensePublisherId('<script>alert(1)</script>'), false);
 
-  assert.equal(isValidGamAdUnitPath('/12345678/samacharsetu_home_top'), true);
+  assert.equal(isValidGamAdUnitPath('/12345678/livenow24x7_home_top'), true);
   assert.equal(isValidGamAdUnitPath('12345678/no-leading-slash'), false);
   assert.equal(isValidGamAdUnitPath('/12/too-short'), false);
 

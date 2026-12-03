@@ -19,7 +19,7 @@ async function startTestInstance(envOverrides: Record<string, string | undefined
     env: {
       NODE_ENV: 'test',
       PORT: '3000',
-      APP_URL: 'https://samacharsetu.in',
+      APP_URL: 'https://livenow24x7.com',
       SESSION_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
       ADMIN_PASSCODE: 'TestProdPass#2026',
       CRON_SECRET: 'cron_test_secret_1234567890',
@@ -40,6 +40,7 @@ async function startTestInstance(envOverrides: Record<string, string | undefined
     instance,
     async close() {
       instance.cleanup();
+      server.closeIdleConnections?.();
       await new Promise<void>((resolve, reject) =>
         server.close((err) => (err ? reject(err) : resolve()))
       );
@@ -111,7 +112,7 @@ test('CMS data and active editorial sessions persist across server restarts with
     });
     assert.equal(loginRes.status, 200);
     const setCookie = loginRes.headers.get('set-cookie') || '';
-    assert.ok(setCookie.includes('ss_cms_session='), 'should issue HttpOnly session cookie');
+    assert.ok(setCookie.includes('ln24x7_cms_session='), 'should issue HttpOnly session cookie');
     assert.ok(setCookie.includes('HttpOnly'), 'session cookie must be HttpOnly');
     const loginJson = await loginRes.json();
     token = loginJson.token;
@@ -306,7 +307,7 @@ test('unknown /api/* returns JSON 404, SEO XML/robots routes stay valid, and SSE
     const robotsRes = await fetch(`${srv.baseUrl}/robots.txt`);
     assert.equal(robotsRes.status, 200);
     const robotsTxt = await robotsRes.text();
-    assert.match(robotsTxt, /Sitemap: https:\/\/samacharsetu\.in\/sitemap\.xml/);
+    assert.match(robotsTxt, /Sitemap: https:\/\/livenow24x7\.com\/sitemap\.xml/);
 
     const sitemapRes = await fetch(`${srv.baseUrl}/sitemap.xml`);
     assert.equal(sitemapRes.status, 200);
@@ -334,7 +335,7 @@ test('unauthenticated first-run claim-admin is disabled in production mode', asy
   const srv = await startTestInstance({
     NODE_ENV: 'production',
     DATA_DIR: dataDir,
-    APP_URL: 'https://samacharsetu.in',
+    APP_URL: 'https://livenow24x7.com',
     SESSION_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     ADMIN_PASSCODE: 'ProductionSecret#2026',
   });

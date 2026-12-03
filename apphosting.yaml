@@ -1,8 +1,9 @@
-# Firebase App Hosting configuration for full-stack Node.js + Express deployment
-# Connects your GitHub repository directly to Firebase App Hosting (Cloud Run)
+# Livenow24x7.com — Firebase App Hosting configuration (Node.js + Express)
+# NOTE: JSON file storage in DATA_DIR is safe ONLY on single-instance deployments (maxInstances: 1).
+# For multi-instance horizontal scaling, migrate CMS/AMS storage to Firestore or Cloud SQL + Redis.
 runConfig:
   minInstances: 0
-  maxInstances: 4
+  maxInstances: 1
   concurrency: 80
   cpu: 1
   memoryMiB: 512
@@ -12,16 +13,25 @@ env:
     value: production
     availability:
       - RUNTIME
+  - variable: PROXY_MODE
+    value: cpanel
+    availability:
+      - RUNTIME
   - variable: TRUST_PROXY
     value: "1"
     availability:
       - RUNTIME
+  - variable: ENABLE_CSP
+    value: "true"
+    availability:
+      - RUNTIME
   - variable: DATA_DIR
-    value: /tmp/samachar-setu-data
+    value: /tmp/livenow24x7-data
     availability:
       - RUNTIME
   # Configure the following in Firebase Console -> App Hosting -> Secrets / Env:
-  # - APP_URL (your https://<backend>.hosted.app or custom domain)
+  # - APP_URL (https://livenow24x7.com or https://<backend>.hosted.app)
   # - SESSION_SECRET (64-char random hex secret)
   # - ADMIN_PASSCODE (min 10-char strong newsroom passcode)
-  # - CRON_SECRET (optional, min 16-char secret for scheduled publishing)
+  # - CRON_SECRET (min 16-char secret for scheduled publishing)
+  # - REDIS_URL (optional shared rate-limit backend)

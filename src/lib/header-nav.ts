@@ -103,8 +103,8 @@ export function getHeaderNavTabs(categories: Category[]): HeaderNavTab[] {
     },
     {
       id: 'specials',
-      labelEn: 'Setu Specials',
-      labelHi: 'सेतु विशेष',
+      labelEn: 'LiveNow Specials',
+      labelHi: 'लाइवनाउ विशेष',
       to: '/category/opinion',
       highlightGold: true,
       matchPrefixes: ['/category/opinion'],
@@ -229,7 +229,7 @@ const BILINGUAL_TOPIC_MAP: Record<string, string> = {
 
 export function getTrendingTopicTabs(trendingSearches: string[]): TrendingTopicTab[] {
   const baseTopics: TrendingTopicTab[] = [
-    { id: 'topic-specials', labelEn: 'Setu Specials', labelHi: 'सेतु विशेष', to: '/category/opinion' },
+    { id: 'topic-specials', labelEn: 'LiveNow Specials', labelHi: 'लाइवनाउ विशेष', to: '/category/opinion' },
     { id: 'topic-live', labelEn: 'Live Coverage', labelHi: 'लाइव कवरेज', to: '/live' },
     { id: 'topic-rail', labelEn: 'Rail Corridor Bill', labelHi: 'रेल कॉरिडोर बिल', to: '/search?q=Rail%20Corridor', query: 'Rail Corridor' },
     { id: 'topic-vande', labelEn: 'Vande Bharat', labelHi: 'वंदे भारत स्लीपर', to: '/search?q=Vande%20Bharat', query: 'Vande Bharat' },

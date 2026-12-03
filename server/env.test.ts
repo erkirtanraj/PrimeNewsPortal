@@ -26,7 +26,7 @@ test('validateEnvironment fails fast in production when mandatory secrets or HTT
 test('validateEnvironment rejects placeholder secrets and non-HTTPS APP_URL in production', () => {
   const res = validateEnvironment({
     NODE_ENV: 'production',
-    APP_URL: 'http://samacharsetu.in',
+    APP_URL: 'http://livenow24x7.com',
     SESSION_SECRET: 'replace_with_64_char_random_hex',
     ADMIN_PASSCODE: '1234567890',
     CRON_SECRET: 'short',
@@ -41,25 +41,25 @@ test('validateEnvironment passes in production when all mandatory values are sec
   const res = validateEnvironment({
     NODE_ENV: 'production',
     PORT: '8080',
-    APP_URL: 'https://samacharsetu.in',
+    APP_URL: 'https://livenow24x7.com',
     SESSION_SECRET: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
     ADMIN_PASSCODE: 'EditorialProdPass#2026',
     CRON_SECRET: 'cron_secret_token_9876543210',
-    CORS_ORIGINS: 'https://www.samacharsetu.in',
-    DATA_DIR: '/tmp/samacharsetu-test-data',
+    CORS_ORIGINS: 'https://www.livenow24x7.com',
+    DATA_DIR: '/tmp/livenow24x7-test-data',
   });
   assert.equal(res.ok, true, `Unexpected errors: ${res.errors.join('; ')}`);
   assert.equal(res.config.port, 8080);
-  assert.equal(res.config.appUrl, 'https://samacharsetu.in');
-  assert.ok(res.config.corsOrigins.includes('https://samacharsetu.in'));
-  assert.ok(res.config.corsOrigins.includes('https://www.samacharsetu.in'));
+  assert.equal(res.config.appUrl, 'https://livenow24x7.com');
+  assert.ok(res.config.corsOrigins.includes('https://livenow24x7.com'));
+  assert.ok(res.config.corsOrigins.includes('https://www.livenow24x7.com'));
 });
 
 test('validateEnvironment allows omitting ADMIN_PASSCODE in production if persistent admin credentials already exist', () => {
   const res = validateEnvironment(
     {
       NODE_ENV: 'production',
-      APP_URL: 'https://samacharsetu.in',
+      APP_URL: 'https://livenow24x7.com',
       SESSION_SECRET: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
     },
     { hasPersistedAdmin: true }

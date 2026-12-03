@@ -133,7 +133,7 @@ export function AdminDashboard() {
 
   // Auth gate state
   const [authStatus, setAuthStatus] = useState<{ configured: boolean; envLocked: boolean } | null>(null);
-  const [emailInput, setEmailInput] = useState('akinfotekind@gmail.com');
+  const [emailInput, setEmailInput] = useState('');
   const [passcodeInput, setPasscodeInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -216,25 +216,45 @@ export function AdminDashboard() {
   };
 
   useEffect(() => {
-    fetch('/api/v1/auth/admin-status')
+    fetch('/api/v1/auth/admin-status', { credentials: 'same-origin' })
       .then((r) => r.json())
-      .then((s) => setAuthStatus({ configured: Boolean(s.configured), envLocked: Boolean(s.envLocked) }))
+      .then((s) => {
+        setAuthStatus({ configured: Boolean(s.configured), envLocked: Boolean(s.envLocked) });
+        if (s.authenticated && s.user && !adminSession) {
+          setAdminSession({
+            token: '',
+            id: s.user.id,
+            name: s.user.name,
+            email: s.user.email,
+            role: s.user.role,
+            accessLevel: s.user.accessLevel,
+            permissions: s.user.permissions || [],
+            allowedCategories: s.user.allowedCategories || [],
+          });
+        }
+      })
       .catch(() => setAuthStatus({ configured: false, envLocked: false }));
-  }, []);
+  }, [adminSession, setAdminSession]);
 
   const authHeaders = useCallback((): Record<string, string> => {
-    if (!adminSession?.token) return { 'Content-Type': 'application/json' };
-    return {
+    const base: Record<string, string> = {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${adminSession.token}`,
+      'X-Requested-With': 'XMLHttpRequest',
     };
+    if (adminSession?.token) {
+      base.Authorization = `Bearer ${adminSession.token}`;
+    }
+    return base;
   }, [adminSession]);
 
   const loadOverview = useCallback(async () => {
-    if (!adminSession?.token) return;
+    if (!adminSession) return;
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/admin/overview', { headers: authHeaders() });
+      const res = await fetch('/api/v1/admin/overview', {
+        credentials: 'same-origin',
+        headers: authHeaders(),
+      });
       if (res.status === 401) {
         setAdminSession(null);
         return;
@@ -297,7 +317,7 @@ export function AdminDashboard() {
   }, [adminSession, authHeaders, setAdminSession, newLiveUpdate.eventId]);
 
   useEffect(() => {
-    if (adminSession?.token) {
+    if (adminSession) {
       loadOverview();
     }
   }, [adminSession, loadOverview]);
@@ -310,7 +330,11 @@ export function AdminDashboard() {
       const endpoint = authStatus?.configured ? '/api/v1/auth/login' : '/api/v1/auth/claim-admin';
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify({ email: emailInput.trim(), passcode: passcodeInput }),
       });
       const body = await res.json();
@@ -319,7 +343,7 @@ export function AdminDashboard() {
         return;
       }
       setAdminSession({
-        token: body.token,
+        token: body.token || '',
         id: body.user.id,
         name: body.user.name,
         email: body.user.email,
@@ -338,7 +362,11 @@ export function AdminDashboard() {
   };
 
   const handleLogout = async () => {
-    await fetch('/api/v1/auth/logout', { method: 'POST', headers: authHeaders() }).catch(() => {});
+    await fetch('/api/v1/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: authHeaders(),
+    }).catch(() => {});
     setAdminSession(null);
     setData(null);
     setToast(null);

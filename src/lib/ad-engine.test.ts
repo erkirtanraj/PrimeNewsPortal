@@ -49,7 +49,7 @@ function makeAd(overrides: Partial<Advertisement> = {}): Advertisement {
 }
 
 test('validateDestinationUrl allows safe HTTPS/HTTP/internal URLs and blocks open redirects & SSRF', () => {
-  assert.equal(validateDestinationUrl('https://samacharsetu.in/deals').valid, true);
+  assert.equal(validateDestinationUrl('https://livenow24x7.com/deals').valid, true);
   assert.equal(validateDestinationUrl('/category/business-news').valid, true);
 
   assert.equal(validateDestinationUrl('javascript:alert(1)').valid, false);
@@ -176,8 +176,8 @@ test('evaluateAdEventValidity filters bots, rapid duplicate events, and click-fr
 
   assert.equal(isBotUserAgent('Googlebot/2.1'), true);
   assert.equal(isBotUserAgent(humanUa), false);
-  assert.equal(classifyReferrer('https://www.google.com/search?q=news', 'samacharsetu.in'), 'search');
-  assert.equal(classifyReferrer('https://x.com/samacharsetu', 'samacharsetu.in'), 'social');
+  assert.equal(classifyReferrer('https://www.google.com/search?q=news', 'livenow24x7.com'), 'search');
+  assert.equal(classifyReferrer('https://x.com/livenow24x7', 'livenow24x7.com'), 'social');
 
   const botResult = evaluateAdEventValidity({
     type: 'impression',

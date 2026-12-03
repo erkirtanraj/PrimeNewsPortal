@@ -46,26 +46,40 @@ import type {
   PricingModel,
 } from '../src/types/ads.ts';
 import type { PermissionKey } from '../src/types/news.ts';
+import {
+  JsonStoreEngine,
+  type BackupVerificationResult,
+  type StoreHealthStatus,
+} from './json-store-engine.ts';
+import {
+  BoundedMemoryRateLimitStore,
+  createRateLimitMiddleware,
+  resolveClientIp,
+  type ProxyMode,
+  type RateLimitStore,
+} from './security-middleware.ts';
+import {
+  HashedSessionManager,
+  type CookieSecurityOptions,
+  type HashedSessionRecord,
+} from './session-security.ts';
 
 export interface StoredAdvertiserRecord extends AdvertiserAccount {
   passwordHash: { salt: string; derivedHex: string };
 }
 
-export interface PersistedAdvertiserSession {
-  token: string;
-  advertiserId: string;
-  email: string;
-  expiresAt: number;
-}
+export type PersistedAdvertiserSession = HashedSessionRecord;
 
 export interface AmsState {
+  version?: number;
+  advertiserSessionEpoch?: number;
   ads: Advertisement[];
   advertisers: StoredAdvertiserRecord[];
   placements: AdPlacementConfig[];
   events: AdEventRecord[];
   invoices: AdInvoice[];
   settings: AdSettings;
-  advertiserSessions?: PersistedAdvertiserSession[];
+  advertiserSessions?: HashedSessionRecord[];
 }
 
 export interface AdminSessionLike {
@@ -79,33 +93,67 @@ export interface AdminSessionLike {
 export interface AmsRouteDeps {
   state: AmsState;
   getAdminSession: (req: Request) => AdminSessionLike | null;
+  getAdminCsrfError?: (req: Request) => string | undefined;
   recordAudit: (actorEmail: string, action: string, entityType: string, entityId: string, summary: string) => void;
   broadcastEvent: (event: string, payload: unknown) => void;
   persist?: () => void;
+  enqueuePersist?: () => Promise<number>;
   sessionSecret: string;
   validCategorySlugs: () => Set<string>;
+  rateLimitStore?: RateLimitStore;
+  trustProxy?: number;
+  proxyMode?: ProxyMode;
+  cookieSameSite?: 'lax' | 'strict' | 'none';
+  allowedOrigins?: string[];
+  isProd?: boolean;
 }
 
-interface AdvertiserSession {
-  advertiserId: string;
-  email: string;
-  expiresAt: number;
+export interface AmsRouteController {
+  advertiserSessionManager: HashedSessionManager;
+  revokeAllAdvertiserSessions: () => number;
+  cleanup: () => void;
+}
+
+export interface LoadedAmsStateResult {
+  state: AmsState;
+  engine: JsonStoreEngine<AmsState>;
+  loadedFromDisk: boolean;
+  recoveredFromBackup: string | null;
+  discardedLegacySessions: number;
 }
 
 const MAX_STORED_EVENTS = 20_000;
 const MAX_ADVERTISER_SESSIONS = 300;
+const MAX_SESSIONS_PER_ADVERTISER = 5;
+const AMS_SCHEMA_VERSION = 2;
 const DEFAULT_DATA_DIR = () =>
   process.env.DATA_DIR?.trim()
     ? path.resolve(process.env.DATA_DIR.trim())
     : path.resolve(process.cwd(), '.data');
 
-function resolveAmsStorePath(dataDir?: string): { absDir: string; storePath: string } {
-  const absDir = path.resolve(dataDir || DEFAULT_DATA_DIR());
-  const storePath = path.resolve(absDir, 'ams-store.json');
-  if (!storePath.startsWith(absDir + path.sep)) {
-    throw new Error('Invalid AMS storage path outside DATA_DIR.');
-  }
-  return { absDir, storePath };
+export function validateAmsStatePayload(raw: unknown): raw is AmsState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const rec = raw as Record<string, unknown>;
+  if (!Array.isArray(rec.ads)) return false;
+  if (!Array.isArray(rec.advertisers)) return false;
+  if (!rec.settings || typeof rec.settings !== 'object' || Array.isArray(rec.settings)) return false;
+  if (rec.events !== undefined && !Array.isArray(rec.events)) return false;
+  if (rec.invoices !== undefined && !Array.isArray(rec.invoices)) return false;
+  return true;
+}
+
+export function createAmsStoreEngine(
+  dataDir?: string,
+  options: { maxBackups?: number } = {}
+): JsonStoreEngine<AmsState> {
+  return new JsonStoreEngine<AmsState>({
+    storeName: 'ams',
+    filename: 'ams-store.json',
+    dataDir: path.resolve(dataDir || DEFAULT_DATA_DIR()),
+    schemaVersion: AMS_SCHEMA_VERSION,
+    maxBackups: options.maxBackups ?? 10,
+    validateData: validateAmsStatePayload,
+  });
 }
 
 export function hashSecret(secret: string, salt?: string): { salt: string; derivedHex: string } {
@@ -129,6 +177,8 @@ export function createInitialAmsState(): AmsState {
   }));
 
   return {
+    version: 1,
+    advertiserSessionEpoch: 1,
     ads: structuredClone(DEFAULT_ADS),
     advertisers,
     placements: structuredClone(DEFAULT_AD_PLACEMENTS),
@@ -145,61 +195,162 @@ export function createInitialAmsState(): AmsState {
   };
 }
 
-export function loadAmsStateFromDisk(dataDir?: string): AmsState {
-  const { storePath } = resolveAmsStorePath(dataDir);
-  if (!fs.existsSync(storePath)) {
-    const initial = createInitialAmsState();
-    saveAmsStateToDisk(initial, dataDir);
-    return initial;
-  }
-
+function hydrateAmsState(
+  parsed: Partial<AmsState>,
+  revision: number
+): { state: AmsState; discardedLegacySessions: number } {
   const fallback = createInitialAmsState();
-  const raw = fs.readFileSync(storePath, 'utf8');
-  const parsed = JSON.parse(raw) as Partial<AmsState>;
   const mergedPlacements = DEFAULT_AD_PLACEMENTS.map((def) => {
     const saved = Array.isArray(parsed.placements)
       ? parsed.placements.find((p) => p && p.id === def.id)
       : undefined;
     return saved ? { ...def, ...saved, id: def.id, group: def.group } : structuredClone(def);
   });
+
   const nowMs = Date.now();
-  const validSessions = Array.isArray(parsed.advertiserSessions)
-    ? parsed.advertiserSessions
-        .filter((s) => s && typeof s.token === 'string' && typeof s.advertiserId === 'string' && s.expiresAt > nowMs)
-        .slice(0, MAX_ADVERTISER_SESSIONS)
-    : [];
+  const epoch =
+    typeof parsed.advertiserSessionEpoch === 'number' &&
+    Number.isInteger(parsed.advertiserSessionEpoch) &&
+    parsed.advertiserSessionEpoch >= 1
+      ? parsed.advertiserSessionEpoch
+      : 1;
+
+  const validSessions: HashedSessionRecord[] = [];
+  let discardedLegacySessions = 0;
+
+  if (Array.isArray(parsed.advertiserSessions)) {
+    for (const rawItem of parsed.advertiserSessions as unknown[]) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const rec = rawItem as Record<string, unknown>;
+      // Safely invalidate any legacy raw-token advertiser sessions during migration
+      if (typeof rec.token === 'string' && typeof rec.tokenHash !== 'string') {
+        discardedLegacySessions += 1;
+        continue;
+      }
+      if (
+        typeof rec.tokenHash === 'string' &&
+        /^[a-f0-9]{64}$/.test(rec.tokenHash) &&
+        typeof rec.subjectId === 'string' &&
+        typeof rec.email === 'string' &&
+        typeof rec.expiresAt === 'number' &&
+        rec.expiresAt > nowMs
+      ) {
+        const recordEpoch = typeof rec.epoch === 'number' ? rec.epoch : epoch;
+        if (recordEpoch >= epoch) {
+          validSessions.push({
+            sessionId: typeof rec.sessionId === 'string' ? rec.sessionId : rec.tokenHash.slice(0, 16),
+            tokenHash: rec.tokenHash,
+            subjectId: rec.subjectId,
+            email: rec.email,
+            createdAt: typeof rec.createdAt === 'number' ? rec.createdAt : nowMs,
+            expiresAt: rec.expiresAt,
+            lastSeenAt: typeof rec.lastSeenAt === 'number' ? rec.lastSeenAt : nowMs,
+            epoch: recordEpoch,
+          });
+        }
+      }
+    }
+  }
 
   return {
-    // Preserve persisted arrays verbatim (even if empty) so production edits are never overwritten by seedData
-    ads: Array.isArray(parsed.ads) ? parsed.ads : fallback.ads,
-    advertisers: Array.isArray(parsed.advertisers) ? parsed.advertisers : fallback.advertisers,
-    placements: mergedPlacements,
-    events: Array.isArray(parsed.events) ? parsed.events.slice(-MAX_STORED_EVENTS) : [],
-    invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
-    advertiserSessions: validSessions,
-    settings: parsed.settings ? { ...fallback.settings, ...parsed.settings } : fallback.settings,
+    state: {
+      version: Math.max(revision, typeof parsed.version === 'number' ? parsed.version : 1),
+      advertiserSessionEpoch: epoch,
+      // Preserve persisted arrays verbatim (even if empty) so production edits are never overwritten by seedData
+      ads: Array.isArray(parsed.ads) ? parsed.ads : fallback.ads,
+      advertisers: Array.isArray(parsed.advertisers) ? parsed.advertisers : fallback.advertisers,
+      placements: mergedPlacements,
+      events: Array.isArray(parsed.events) ? parsed.events.slice(-MAX_STORED_EVENTS) : [],
+      invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+      advertiserSessions: validSessions.slice(0, MAX_ADVERTISER_SESSIONS),
+      settings: parsed.settings ? { ...fallback.settings, ...parsed.settings } : fallback.settings,
+    },
+    discardedLegacySessions,
   };
 }
 
-export function saveAmsStateToDisk(state: AmsState, dataDir?: string): void {
-  const { absDir, storePath } = resolveAmsStorePath(dataDir);
-  fs.mkdirSync(absDir, { recursive: true, mode: 0o750 });
-  const nonce = crypto.randomBytes(6).toString('hex');
-  const tmpPath = path.resolve(absDir, `ams-store.${process.pid}.${Date.now()}.${nonce}.tmp`);
-  if (!tmpPath.startsWith(absDir + path.sep)) {
-    throw new Error('Invalid AMS temporary file path.');
+export function loadAmsStateWithEngine(
+  dataDir?: string,
+  options: { maxBackups?: number } = {}
+): LoadedAmsStateResult {
+  const engine = createAmsStoreEngine(dataDir, options);
+  const loaded = engine.loadOrInitialize(() => createInitialAmsState());
+  const { state, discardedLegacySessions } = hydrateAmsState(loaded.data, loaded.revision);
+
+  if (discardedLegacySessions > 0) {
+    engine.quarantineCurrentFile('pre-session-migration');
+    const nextRev = engine.saveSync(state, { forceBackup: true });
+    state.version = nextRev;
   }
-  try {
-    fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmpPath, storePath);
-  } catch (err) {
-    try {
-      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-    } catch {
-      // ignore cleanup error
-    }
-    throw err;
-  }
+
+  return {
+    state,
+    engine,
+    loadedFromDisk: loaded.loadedFromDisk,
+    recoveredFromBackup: loaded.recoveredFromBackup,
+    discardedLegacySessions,
+  };
+}
+
+export function loadAmsStateFromDisk(dataDir?: string): AmsState {
+  return loadAmsStateWithEngine(dataDir).state;
+}
+
+export function saveAmsStateToDisk(
+  state: AmsState,
+  dataDir?: string,
+  engine?: JsonStoreEngine<AmsState>,
+  options: { expectedRevision?: number; forceBackup?: boolean } = {}
+): number {
+  const targetEngine = engine || createAmsStoreEngine(dataDir);
+  const nextRev = targetEngine.saveSync(state, options);
+  state.version = nextRev;
+  return nextRev;
+}
+
+export function enqueueAmsSave(
+  state: AmsState,
+  engine: JsonStoreEngine<AmsState>,
+  options: { expectedRevision?: number; forceBackup?: boolean } = {}
+): Promise<number> {
+  return engine.enqueueWrite(() => state, options).then((nextRev) => {
+    state.version = nextRev;
+    return nextRev;
+  });
+}
+
+export function createAmsBackupSnapshot(
+  state: AmsState,
+  dataDir?: string,
+  engine?: JsonStoreEngine<AmsState>,
+  label?: string
+): string {
+  const targetEngine = engine || createAmsStoreEngine(dataDir);
+  return targetEngine.createBackupSnapshot(state, label);
+}
+
+export function verifyAmsBackup(
+  backupPath: string,
+  dataDir?: string,
+  engine?: JsonStoreEngine<AmsState>
+): BackupVerificationResult {
+  const targetEngine = engine || createAmsStoreEngine(dataDir);
+  return targetEngine.verifyBackupFile(backupPath);
+}
+
+export function restoreAmsBackup(
+  backupPath: string,
+  targetState: AmsState,
+  engine: JsonStoreEngine<AmsState>
+): { revision: number; preRestoreBackup: string | null } {
+  const restored = engine.restoreFromBackup(backupPath);
+  const { state: hydrated } = hydrateAmsState(restored.data, restored.revision);
+  Object.assign(targetState, hydrated);
+  return { revision: restored.revision, preRestoreBackup: restored.preRestoreBackup };
+}
+
+export function getAmsStoreHealth(engine: JsonStoreEngine<AmsState>): StoreHealthStatus {
+  return engine.getHealth();
 }
 
 export function toPublicAdvertiser(adv: StoredAdvertiserRecord): AdvertiserAccount {
@@ -258,7 +409,7 @@ function computeInvoiceFromAd(ad: Advertisement, advertiserName: string): AdInvo
 
   return {
     id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    invoiceNumber: `SS-AD-${seq}`,
+    invoiceNumber: `LN24X7-AD-${seq}`,
     advertiserId: ad.advertiserId || 'direct',
     advertiserName,
     adId: ad.id,
@@ -314,136 +465,103 @@ function sanitizeCategories(val: unknown, validSet: Set<string>): string[] {
   ).slice(0, 20);
 }
 
-export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
-  const { state, getAdminSession, recordAudit, broadcastEvent, persist, sessionSecret, validCategorySlugs } = deps;
-  const persistState = () => {
-    if (persist) persist();
+export function registerAmsRoutes(app: Express, deps: AmsRouteDeps): AmsRouteController {
+  const {
+    state,
+    getAdminSession,
+    getAdminCsrfError,
+    recordAudit,
+    broadcastEvent,
+    persist,
+    enqueuePersist,
+    sessionSecret,
+    validCategorySlugs,
+  } = deps;
+
+  const isProd = deps.isProd ?? process.env.NODE_ENV === 'production';
+  const trustProxy = deps.trustProxy ?? 1;
+  const proxyMode: ProxyMode = deps.proxyMode ?? (trustProxy === 0 ? 'direct' : 'cpanel');
+  const allowedOrigins = deps.allowedOrigins ?? [];
+  const cookieOptions: CookieSecurityOptions = {
+    isProd,
+    sameSite: deps.cookieSameSite ?? 'lax',
   };
 
-  // Dedicated persistent advertiser sessions (strictly separate from editorial CMS sessions)
-  const advertiserSessions = new Map<string, AdvertiserSession>();
-  if (Array.isArray(state.advertiserSessions)) {
-    const nowMs = Date.now();
-    for (const s of state.advertiserSessions) {
-      if (s && s.token && s.expiresAt > nowMs) {
-        advertiserSessions.set(s.token, {
-          advertiserId: s.advertiserId,
-          email: s.email,
-          expiresAt: s.expiresAt,
-        });
-      }
+  let ownedRateLimitStore: BoundedMemoryRateLimitStore | null = null;
+  const rateLimitStore =
+    deps.rateLimitStore ??
+    (() => {
+      ownedRateLimitStore = new BoundedMemoryRateLimitStore(5_000);
+      return ownedRateLimitStore;
+    })();
+
+  const persistState = () => {
+    if (enqueuePersist) {
+      void enqueuePersist().catch((err) => {
+        if (process.env.NODE_ENV !== 'test') {
+          console.error('[ams:persist-error]', err instanceof Error ? err.message : String(err));
+        }
+      });
+    } else if (persist) {
+      persist();
     }
-  }
+  };
+
+  // Dedicated cryptographic hashed advertiser sessions (never persist raw tokens at rest)
+  const advertiserSessionManager = new HashedSessionManager({
+    prefix: 'adv',
+    cookieName: 'ln24x7_adv_session',
+    cookiePath: '/api/v1/advertisers',
+    ttlMs: 1000 * 60 * 60 * 24,
+    maxTotalSessions: MAX_ADVERTISER_SESSIONS,
+    maxSessionsPerSubject: MAX_SESSIONS_PER_ADVERTISER,
+    sessionSecret,
+  });
+
+  advertiserSessionManager.hydrate(state.advertiserSessions, state.advertiserSessionEpoch);
 
   function syncAdvertiserSessionsToState() {
-    const nowMs = Date.now();
-    const list: PersistedAdvertiserSession[] = [];
-    for (const [token, sess] of advertiserSessions.entries()) {
-      if (sess.expiresAt > nowMs) {
-        list.push({ token, advertiserId: sess.advertiserId, email: sess.email, expiresAt: sess.expiresAt });
-      } else {
-        advertiserSessions.delete(token);
-      }
-    }
-    state.advertiserSessions = list.slice(0, MAX_ADVERTISER_SESSIONS);
+    state.advertiserSessions = advertiserSessionManager.serialize();
+    state.advertiserSessionEpoch = advertiserSessionManager.getEpoch();
   }
 
-  function setAdvertiserSessionCookie(req: Request, res: Response, token: string, maxAgeSeconds: number) {
-    const isHttps =
-      req.secure ||
-      String(req.headers['x-forwarded-proto'] || '').includes('https') ||
-      process.env.NODE_ENV === 'production';
-    const parts = [
-      `ss_adv_session=${encodeURIComponent(token)}`,
-      'Path=/api/v1/advertisers',
-      'HttpOnly',
-      `Max-Age=${maxAgeSeconds}`,
-      isHttps ? 'SameSite=None; Secure; Partitioned' : 'SameSite=Lax',
-    ];
-    res.append('Set-Cookie', parts.join('; '));
-  }
-
-  function readAdvertiserCookie(req: Request): string | null {
-    const cookieHeader = req.headers.cookie;
-    if (!cookieHeader) return null;
-    for (const part of cookieHeader.split(';')) {
-      const [k, ...v] = part.trim().split('=');
-      if (k === 'ss_adv_session' && v.length > 0) {
-        try {
-          return decodeURIComponent(v.join('='));
-        } catch {
-          return null;
-        }
-      }
-    }
-    return null;
-  }
-
-  // Bounded sliding-window rate limiter scoped to AMS public & auth endpoints
-  const amsBuckets = new Map<string, { count: number; resetAt: number }>();
-  const amsRateLimit = (maxRequests: number, windowMs: number) => {
-    return (req: Request, res: Response, next: NextFunction) => {
-      const key = `${req.ip || 'local'}:${req.baseUrl}${req.path}`;
-      const now = Date.now();
-      if (amsBuckets.size > 500) {
-        for (const [k, b] of amsBuckets.entries()) {
-          if (b.resetAt <= now) amsBuckets.delete(k);
-        }
-      }
-      const bucket = amsBuckets.get(key);
-      if (!bucket || bucket.resetAt <= now) {
-        amsBuckets.set(key, { count: 1, resetAt: now + windowMs });
-        return next();
-      }
-      if (bucket.count >= maxRequests) {
-        return res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
-      }
-      bucket.count += 1;
-      next();
-    };
-  };
+  const amsRateLimit = (bucketName: string, maxRequests: number, windowMs: number) =>
+    createRateLimitMiddleware(rateLimitStore, {
+      bucketName: `ams:${bucketName}`,
+      maxRequests,
+      windowMs,
+      trustProxy,
+      proxyMode,
+      message: 'Too many requests. Please wait a moment and try again.',
+    });
 
   function issueAdvertiserToken(adv: StoredAdvertiserRecord, req?: Request, res?: Response): string {
-    const raw = crypto.randomBytes(24).toString('hex');
-    const sig = crypto.createHmac('sha256', sessionSecret).update(`adv:${raw}`).digest('hex');
-    const token = `adv_${raw}.${sig}`;
-    advertiserSessions.set(token, {
-      advertiserId: adv.id,
-      email: adv.email,
-      expiresAt: Date.now() + 1000 * 60 * 60 * 24,
-    });
+    const issued = advertiserSessionManager.issue(adv.id, adv.email, req, res, cookieOptions);
     syncAdvertiserSessionsToState();
-    if (req && res) {
-      setAdvertiserSessionCookie(req, res, token, 60 * 60 * 24);
-    }
-    return token;
+    return issued.rawToken;
   }
 
-  function extractAdvertiserToken(req: Request): string | null {
-    const header = req.headers.authorization;
-    if (header && header.startsWith('Bearer ')) {
-      return header.slice('Bearer '.length).trim();
+  function authenticateAdvertiser(
+    req: Request
+  ): { advertiser: StoredAdvertiserRecord | null; csrfError?: string } {
+    const result = advertiserSessionManager.authenticate(req, {
+      allowedOrigins,
+      isProd,
+    });
+    if (result.csrfError) {
+      return { advertiser: null, csrfError: result.csrfError };
     }
-    return readAdvertiserCookie(req);
-  }
-
-  function getAdvertiserFromHeader(req: Request): StoredAdvertiserRecord | null {
-    const token = extractAdvertiserToken(req);
-    if (!token) return null;
-    const sess = advertiserSessions.get(token);
-    if (!sess) return null;
-    if (sess.expiresAt < Date.now()) {
-      advertiserSessions.delete(token);
-      syncAdvertiserSessionsToState();
-      return null;
+    if (!result.record) {
+      return { advertiser: null };
     }
-    const adv = state.advertisers.find((a) => a.id === sess.advertiserId);
+    const adv = state.advertisers.find((a) => a.id === result.record!.subjectId);
     if (!adv || adv.status === 'suspended') {
-      advertiserSessions.delete(token);
+      advertiserSessionManager.revokeForSubject(result.record.subjectId);
       syncAdvertiserSessionsToState();
-      return null;
+      persistState();
+      return { advertiser: null };
     }
-    return adv;
+    return { advertiser: adv };
   }
 
   function requireAdPerm(
@@ -460,6 +578,12 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     >
   ) {
     return (req: Request, res: Response, next: NextFunction) => {
+      if (getAdminCsrfError) {
+        const csrfError = getAdminCsrfError(req);
+        if (csrfError) {
+          return res.status(403).json({ error: csrfError });
+        }
+      }
       const session = getAdminSession(req);
       if (!session) {
         return res.status(401).json({ error: 'Editorial authentication required.' });
@@ -476,7 +600,7 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
 
   function deriveSessionHash(req: Request, clientSessionId?: string): string {
     const daySalt = new Date().toISOString().slice(0, 10);
-    const ip = req.ip || 'unknown';
+    const ip = resolveClientIp(req, { trustProxy, proxyMode });
     const ua = String(req.headers['user-agent'] || '').slice(0, 200);
     const seed = clientSessionId ? `${clientSessionId}:${ip}:${daySalt}` : `${ip}:${ua}:${daySalt}`;
     return crypto.createHmac('sha256', sessionSecret).update(seed).digest('hex').slice(0, 24);
@@ -618,14 +742,14 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     });
   };
 
-  app.post('/api/v1/ads/:id/events', amsRateLimit(90, 60_000), handleTrackAdEvent);
-  app.post('/api/v1/ads/:id/track', amsRateLimit(90, 60_000), handleTrackAdEvent);
+  app.post('/api/v1/ads/:id/events', amsRateLimit('events', 90, 60_000), handleTrackAdEvent);
+  app.post('/api/v1/ads/:id/track', amsRateLimit('events', 90, 60_000), handleTrackAdEvent);
 
   // =========================================================================
   // 2. DIRECT ADVERTISER SELF-SERVICE PORTAL (/api/v1/advertisers/*)
   // =========================================================================
 
-  app.post('/api/v1/advertisers/register', amsRateLimit(15, 60_000), (req, res) => {
+  app.post('/api/v1/advertisers/register', amsRateLimit('register', 15, 60_000), (req, res) => {
     if (!state.settings.allowDirectAdvertiserSignup) {
       return res.status(403).json({ error: 'Direct advertiser self-registration is currently paused.' });
     }
@@ -684,7 +808,7 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     });
   });
 
-  app.post('/api/v1/advertisers/login', amsRateLimit(12, 60_000), (req, res) => {
+  app.post('/api/v1/advertisers/login', amsRateLimit('login', 12, 60_000), (req, res) => {
     const { email, password } = req.body || {};
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const cleanPass = typeof password === 'string' ? password.trim() : '';
@@ -707,18 +831,43 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
   });
 
   app.post('/api/v1/advertisers/logout', (req, res) => {
-    const token = extractAdvertiserToken(req);
-    if (token) {
-      advertiserSessions.delete(token);
+    const extracted = advertiserSessionManager.extractToken(req);
+    if (extracted) {
+      advertiserSessionManager.revokeRawToken(extracted.token);
       syncAdvertiserSessionsToState();
       persistState();
     }
-    setAdvertiserSessionCookie(req, res, '', 0);
+    advertiserSessionManager.clearCookie(req, res, cookieOptions);
     res.json({ ok: true });
   });
 
+  app.post('/api/v1/advertisers/me/change-password', amsRateLimit('password', 10, 60_000), (req, res) => {
+    const auth = authenticateAdvertiser(req);
+    if (auth.csrfError) return res.status(403).json({ error: auth.csrfError });
+    const adv = auth.advertiser;
+    if (!adv) return res.status(401).json({ error: 'Advertiser sign-in required.' });
+
+    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword.trim() : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+    if (!currentPassword || !verifySecret(currentPassword, adv.passwordHash)) {
+      return res.status(401).json({ error: 'Current password is incorrect.' });
+    }
+    if (newPassword.length < 8) {
+      return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+    }
+
+    adv.passwordHash = hashSecret(newPassword);
+    adv.updatedAt = new Date().toISOString();
+    advertiserSessionManager.revokeForSubject(adv.id);
+    const token = issueAdvertiserToken(adv, req, res);
+    recordAudit(adv.email, 'ADVERTISER_PASSWORD_CHANGED', 'advertiser', adv.id, 'Changed password and rotated active sessions');
+    persistState();
+    res.json({ ok: true, token, advertiser: toPublicAdvertiser(adv) });
+  });
+
   app.get('/api/v1/advertisers/me/overview', (req, res) => {
-    const adv = getAdvertiserFromHeader(req);
+    const auth = authenticateAdvertiser(req);
+    const adv = auth.advertiser;
     if (!adv) return res.status(401).json({ error: 'Advertiser sign-in required.' });
     if (syncCampaignSchedules(state)) persistState();
 
@@ -744,8 +893,10 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     });
   });
 
-  app.post('/api/v1/advertisers/me/campaigns', amsRateLimit(20, 60_000), (req, res) => {
-    const adv = getAdvertiserFromHeader(req);
+  app.post('/api/v1/advertisers/me/campaigns', amsRateLimit('campaign-write', 20, 60_000), (req, res) => {
+    const auth = authenticateAdvertiser(req);
+    if (auth.csrfError) return res.status(403).json({ error: auth.csrfError });
+    const adv = auth.advertiser;
     if (!adv) return res.status(401).json({ error: 'Advertiser sign-in required.' });
     const body = req.body || {};
 
@@ -876,8 +1027,10 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     res.status(201).json({ data: ad, invoice });
   });
 
-  app.put('/api/v1/advertisers/me/campaigns/:id', (req, res) => {
-    const adv = getAdvertiserFromHeader(req);
+  app.put('/api/v1/advertisers/me/campaigns/:id', amsRateLimit('campaign-write', 25, 60_000), (req, res) => {
+    const auth = authenticateAdvertiser(req);
+    if (auth.csrfError) return res.status(403).json({ error: auth.csrfError });
+    const adv = auth.advertiser;
     if (!adv) return res.status(401).json({ error: 'Advertiser sign-in required.' });
 
     const ad = state.ads.find((a) => a.id === req.params.id);
@@ -1476,9 +1629,34 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
       adv.companyName = body.companyName.trim().slice(0, 120);
     }
     adv.updatedAt = new Date().toISOString();
+    if (adv.status === 'suspended') {
+      advertiserSessionManager.revokeForSubject(adv.id);
+      syncAdvertiserSessionsToState();
+    }
     recordAudit(session.email, 'ADVERTISER_UPDATED', 'advertiser', adv.id, `Set advertiser ${adv.companyName} status=${adv.status}`);
     persistState();
     res.json({ data: toPublicAdvertiser(adv) });
+  });
+
+  app.delete('/api/v1/admin/ams/advertisers/:id', requireAdPerm('ads.delete'), (req, res) => {
+    const session = (req as Request & { adminSession?: AdminSessionLike }).adminSession!;
+    const idx = state.advertisers.findIndex((a) => a.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Advertiser not found.' });
+    const [removed] = state.advertisers.splice(idx, 1);
+    advertiserSessionManager.revokeForSubject(removed.id);
+    syncAdvertiserSessionsToState();
+    recordAudit(session.email, 'ADVERTISER_DELETED', 'advertiser', removed.id, `Deleted advertiser account ${removed.email}`);
+    persistState();
+    res.json({ ok: true });
+  });
+
+  app.post('/api/v1/admin/ams/sessions/revoke-all', requireAdPerm('ads.settings'), (req, res) => {
+    const session = (req as Request & { adminSession?: AdminSessionLike }).adminSession!;
+    const revoked = advertiserSessionManager.revokeAllGlobal();
+    syncAdvertiserSessionsToState();
+    recordAudit(session.email, 'ADVERTISER_SESSIONS_REVOKED_ALL', 'auth', 'global', `Revoked ${revoked} advertiser sessions globally`);
+    persistState();
+    res.json({ ok: true, revoked, epoch: advertiserSessionManager.getEpoch() });
   });
 
   // Billing & Invoices management
@@ -1563,4 +1741,19 @@ export function registerAmsRoutes(app: Express, deps: AmsRouteDeps) {
     broadcastEvent('catalog_updated', { updatedAt: state.settings.updatedAt });
     res.json({ data: state.settings });
   });
+
+  return {
+    advertiserSessionManager,
+    revokeAllAdvertiserSessions: () => {
+      const revoked = advertiserSessionManager.revokeAllGlobal();
+      syncAdvertiserSessionsToState();
+      persistState();
+      return revoked;
+    },
+    cleanup: () => {
+      if (ownedRateLimitStore) {
+        ownedRateLimitStore.cleanup();
+      }
+    },
+  };
 }

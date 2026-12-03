@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -75,4 +75,18 @@ export async function testFirestoreConnection(): Promise<boolean> {
   }
 }
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'akinfotekind@gmail.com';
+/**
+ * Checks explicit admin provisioning in Firestore (`admins/{uid}` with `active !== false`).
+ * Avoids permanent hardcoded administrator email assumptions.
+ */
+export async function checkIsProvisionedAdmin(uid: string): Promise<boolean> {
+  if (!uid) return false;
+  try {
+    const snap = await getDoc(doc(db, 'admins', uid));
+    if (!snap.exists()) return false;
+    const data = snap.data() as { active?: boolean; role?: string } | undefined;
+    return data?.active !== false && (data?.role === 'super_admin' || data?.role === 'admin' || !data?.role);
+  } catch {
+    return false;
+  }
+}

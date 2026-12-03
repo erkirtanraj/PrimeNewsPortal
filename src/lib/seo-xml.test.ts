@@ -64,22 +64,22 @@ test('escapeXml properly escapes XML special characters', () => {
 });
 
 test('generateRobotsTxt disallows admin routes and lists all sitemaps', () => {
-  const robots = generateRobotsTxt('https://samacharsetu.in/');
+  const robots = generateRobotsTxt('https://livenow24x7.com/');
   assert.match(robots, /Disallow: \/admin/);
-  assert.match(robots, /Sitemap: https:\/\/samacharsetu\.in\/sitemap-news\.xml/);
+  assert.match(robots, /Sitemap: https:\/\/livenow24x7\.com\/sitemap-news\.xml/);
 });
 
 test('generateSitemapIndexXml includes categories and published articles', () => {
-  const xml = generateSitemapIndexXml('https://samacharsetu.in', MOCK_ARTICLES, MOCK_CATEGORIES);
-  assert.match(xml, /https:\/\/samacharsetu\.in\/category\/india-news/);
-  assert.match(xml, /https:\/\/samacharsetu\.in\/news\/india-news\/budget-2026-highlights/);
+  const xml = generateSitemapIndexXml('https://livenow24x7.com', MOCK_ARTICLES, MOCK_CATEGORIES);
+  assert.match(xml, /https:\/\/livenow24x7\.com\/category\/india-news/);
+  assert.match(xml, /https:\/\/livenow24x7\.com\/news\/india-news\/budget-2026-highlights/);
 });
 
 test('generateNewsSitemapXml escapes XML entities and includes Google News namespace', () => {
   const xml = generateNewsSitemapXml(
-    'https://samacharsetu.in',
+    'https://livenow24x7.com',
     MOCK_ARTICLES,
-    { brandNameEn: 'Samachar Setu' },
+    { brandNameEn: 'Livenow24x7.com' },
     '2026-11-28T08:00:00.000Z'
   );
   assert.match(xml, /xmlns:news="http:\/\/www\.google\.com\/schemas\/sitemap-news\/0\.9"/);
@@ -87,6 +87,6 @@ test('generateNewsSitemapXml escapes XML entities and includes Google News names
 });
 
 test('generateImageSitemapXml emits image:image tags', () => {
-  const xml = generateImageSitemapXml('https://samacharsetu.in', MOCK_ARTICLES);
-  assert.match(xml, /<image:loc>https:\/\/samacharsetu\.in\/src\/assets\/images\/hero\.jpg<\/image:loc>/);
+  const xml = generateImageSitemapXml('https://livenow24x7.com', MOCK_ARTICLES);
+  assert.match(xml, /<image:loc>https:\/\/livenow24x7\.com\/src\/assets\/images\/hero\.jpg<\/image:loc>/);
 });

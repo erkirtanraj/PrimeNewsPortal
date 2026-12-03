@@ -14,7 +14,7 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
+  checkIsProvisionedAdmin,
   db,
   googleAuthProvider,
   handleFirestoreError,
@@ -352,12 +352,22 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshCatalog]);
 
+  const [isFirebaseAdmin, setIsFirebaseAdmin] = useState(false);
+
   // Firebase Auth state listener & Firestore reader profile/bookmarks sync
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
-      if (!user) return;
+      if (!user) {
+        setIsFirebaseAdmin(false);
+        return;
+      }
+
+      // Check explicit Firestore admin provisioning (admins/{uid})
+      checkIsProvisionedAdmin(user.uid)
+        .then((ok) => setIsFirebaseAdmin(Boolean(ok && user.emailVerified)))
+        .catch(() => setIsFirebaseAdmin(false));
 
       // Sync owner profile and private PII doc in Firestore
       const now = new Date().toISOString();
@@ -411,14 +421,6 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     });
     return () => unsub();
   }, []);
-
-  const isFirebaseAdmin = useMemo(() => {
-    return Boolean(
-      firebaseUser &&
-        firebaseUser.emailVerified &&
-        firebaseUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()
-    );
-  }, [firebaseUser]);
 
   const signInWithGoogle = useCallback(async () => {
     await signInWithPopup(auth, googleAuthProvider);

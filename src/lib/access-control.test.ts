@@ -14,7 +14,7 @@ import type { CmsUserAccess } from '../types/news';
 const baseSuperAdmin: CmsUserAccess = {
   id: 'usr-admin',
   name: 'Primary Admin',
-  email: 'akinfotekind@gmail.com',
+  email: 'editorial@livenow24x7.com',
   deskTitle: 'Editor-in-Chief',
   accessLevel: 'super_admin',
   grantedPermissions: [],
@@ -28,7 +28,7 @@ const baseSuperAdmin: CmsUserAccess = {
 const baseReporter: CmsUserAccess = {
   id: 'usr-rep',
   name: 'Vikramjit Sinha',
-  email: 'vikramjit@samacharsetu.in',
+  email: 'vikramjit@livenow24x7.com',
   deskTitle: 'Eastern Bureau Chief',
   accessLevel: 'reporter',
   grantedPermissions: ['breaking.manage'],
