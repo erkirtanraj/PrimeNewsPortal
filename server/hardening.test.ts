@@ -813,19 +813,18 @@ test('13. BoundedMemoryRateLimitStore caps bucket cardinality and rate limits bu
   }
 });
 
-test('14 & 15. Production app.js / server.js bundle starts cleanly, shuts down on SIGTERM, and has zero devDependency imports', async () => {
+test('14. Production app.js / server.js bundle exists and has zero devDependency imports', (t) => {
   const root = process.cwd();
   const serverJsPath = path.resolve(root, 'server.js');
   const appJsPath = path.resolve(root, 'app.js');
-  const distIndexPath = path.resolve(root, 'dist', 'index.html');
 
   assert.equal(fs.existsSync(appJsPath), true, 'app.js Passenger entrypoint must exist');
-  if (!fs.existsSync(serverJsPath) || !fs.existsSync(distIndexPath)) {
-    // Skip runtime bundle spawn only if build hasn't run yet; fail on dependency check if server.js exists
+  if (!fs.existsSync(serverJsPath)) {
+    t.skip('server.js not built yet; run npm run build to validate production bundle imports.');
     return;
   }
 
-  // 15. Verify server.js has zero devDependency imports
+  // Verify server.js has zero devDependency imports on every platform
   const pkg = JSON.parse(fs.readFileSync(path.resolve(root, 'package.json'), 'utf8')) as {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
@@ -843,65 +842,96 @@ test('14 & 15. Production app.js / server.js bundle starts cleanly, shuts down o
     assert.equal(devDeps.has(pkgName) && !prodDeps.has(pkgName), false, `server.js must not import devDependency "${pkgName}"`);
     assert.equal(prodDeps.has(pkgName), true, `server.js external import "${pkgName}" must be declared in dependencies`);
   }
-
-  // 14. Spawn real app.js Passenger startup file in isolated temp DATA_DIR and verify clean SIGTERM exit
-  const tempDataDir = makeTempDir('ln24x7-appjs-');
-  const port = await getFreePort();
-  const childEnv: NodeJS.ProcessEnv = {
-    ...process.env,
-    NODE_ENV: 'production',
-    PORT: String(port),
-    APP_URL: 'https://livenow24x7.com',
-    SESSION_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-    ADMIN_PASSCODE: 'PassengerSmokePass#2026',
-    CRON_SECRET: 'passenger_cron_secret_123456',
-    DATA_DIR: tempDataDir,
-    PROXY_MODE: 'cpanel',
-    TRUST_PROXY: '1',
-    ENABLE_CSP: 'true',
-    REDIS_URL: '',
-  };
-  delete childEnv.SKIP_AUTO_START;
-  const child = spawn(process.execPath, [appJsPath], {
-    cwd: root,
-    env: childEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
-  try {
-    let healthy = false;
-    const deadline = Date.now() + 8_000;
-    while (Date.now() < deadline) {
-      try {
-        const r = await fetch(`http://127.0.0.1:${port}/api/v1/health`);
-        if (r.ok) {
-          const j = await r.json();
-          if (j.status === 'ok' && j.service === 'Livenow24x7.com') {
-            healthy = true;
-            break;
-          }
-        }
-      } catch {
-        // retry
-      }
-      await new Promise((r) => setTimeout(r, 150));
-    }
-    assert.equal(healthy, true, 'app.js production entrypoint must respond 200 OK on /api/v1/health');
-
-    // Graceful SIGTERM shutdown
-    const exitCode = await new Promise<number | null>((resolve) => {
-      const timer = setTimeout(() => {
-        child.kill('SIGKILL');
-        resolve(null);
-      }, 4_000);
-      child.once('exit', (code) => {
-        clearTimeout(timer);
-        resolve(code);
-      });
-      child.kill('SIGTERM');
-    });
-    assert.equal(exitCode, 0, `app.js should exit gracefully with code 0 on SIGTERM, got ${exitCode}`);
-  } finally {
-    fs.rmSync(tempDataDir, { recursive: true, force: true });
-  }
 });
+
+// Platform restriction: POSIX SIGTERM graceful-shutdown testing is restricted to Linux
+// (the target cPanel Node.js Application Manager / Phusion Passenger OS). On Windows,
+// child.kill('SIGTERM') does not deliver a catchable POSIX SIGTERM signal to Node's
+// process.on('SIGTERM') handler and instead terminates the process with a null exit code
+// or times out. Running this integration test only on Linux preserves real production
+// shutdown assertions without introducing Windows-specific production code.
+test(
+  '15. Production app.js / server.js bundle starts cleanly and shuts down gracefully on SIGTERM (Linux only)',
+  {
+    skip:
+      process.platform !== 'linux'
+        ? 'POSIX SIGTERM graceful shutdown integration test runs only on Linux (target cPanel/Passenger OS); Windows process signal handling does not deliver catchable SIGTERM.'
+        : false,
+  },
+  async (t) => {
+    const root = process.cwd();
+    const serverJsPath = path.resolve(root, 'server.js');
+    const appJsPath = path.resolve(root, 'app.js');
+    const distIndexPath = path.resolve(root, 'dist', 'index.html');
+
+    assert.equal(fs.existsSync(appJsPath), true, 'app.js Passenger entrypoint must exist');
+    if (!fs.existsSync(serverJsPath) || !fs.existsSync(distIndexPath)) {
+      t.skip('Production bundle (server.js / dist/index.html) not built yet; run npm run build first.');
+      return;
+    }
+
+    // Spawn real app.js Passenger startup file in isolated temp DATA_DIR and verify clean SIGTERM exit
+    const tempDataDir = makeTempDir('ln24x7-appjs-');
+    const port = await getFreePort();
+    const childEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      NODE_ENV: 'production',
+      PORT: String(port),
+      APP_URL: 'https://livenow24x7.com',
+      SESSION_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      ADMIN_PASSCODE: 'PassengerSmokePass#2026',
+      CRON_SECRET: 'passenger_cron_secret_123456',
+      DATA_DIR: tempDataDir,
+      PROXY_MODE: 'cpanel',
+      TRUST_PROXY: '1',
+      ENABLE_CSP: 'true',
+      REDIS_URL: '',
+    };
+    delete childEnv.SKIP_AUTO_START;
+    const child = spawn(process.execPath, [appJsPath], {
+      cwd: root,
+      env: childEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    try {
+      let healthy = false;
+      const deadline = Date.now() + 8_000;
+      while (Date.now() < deadline) {
+        try {
+          const r = await fetch(`http://127.0.0.1:${port}/api/v1/health`);
+          if (r.ok) {
+            const j = await r.json();
+            if (j.status === 'ok' && j.service === 'Livenow24x7.com') {
+              healthy = true;
+              break;
+            }
+          }
+        } catch {
+          // retry
+        }
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      assert.equal(healthy, true, 'app.js production entrypoint must respond 200 OK on /api/v1/health');
+
+      // Graceful SIGTERM shutdown
+      const exitCode = await new Promise<number | null>((resolve) => {
+        const timer = setTimeout(() => {
+          child.kill('SIGKILL');
+          resolve(null);
+        }, 4_000);
+        child.once('exit', (code) => {
+          clearTimeout(timer);
+          resolve(code);
+        });
+        child.kill('SIGTERM');
+      });
+      assert.equal(exitCode, 0, `app.js should exit gracefully with code 0 on SIGTERM, got ${exitCode}`);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGKILL');
+      }
+      fs.rmSync(tempDataDir, { recursive: true, force: true });
+    }
+  }
+);
